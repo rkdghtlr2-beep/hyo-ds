@@ -134,9 +134,10 @@ export const ICONS = {
   dodge(ctx) {
     px(ctx, '#1a1c2c', 0, 0, 16, 16);
     px(ctx, PAL.W, 2, 2); px(ctx, PAL.W, 6, 4); px(ctx, PAL.S, 1, 9); px(ctx, PAL.S, 14, 8);
-    // 별똥별
-    px(ctx, PAL.R, 15, 0); px(ctx, PAL.O, 14, 1); px(ctx, PAL.Y, 13, 2);
-    px(ctx, PAL.K, 10, 2, 4, 4); px(ctx, PAL.O, 11, 3, 2, 2); px(ctx, PAL.Y, 11, 3);
+    // 별똥별 (작은 별 + 꼬리)
+    px(ctx, PAL.O, 15, 0); px(ctx, PAL.Y, 14, 1);
+    px(ctx, PAL.Y, 12, 1); px(ctx, PAL.Y, 11, 2, 3, 1); px(ctx, PAL.Y, 12, 3); px(ctx, PAL.W, 12, 2);
+    px(ctx, PAL.Y, 11, 4); px(ctx, PAL.Y, 13, 4);
     const r = [
       '.KK....KK.',
       '.KPK..KPK.',
@@ -191,22 +192,16 @@ export const ICONS = {
     px(ctx, '#c48f6f', 4, 10, 8, 1);
     px(ctx, PAL.R, 3, 12, 10, 2);
   },
-  // 붕어빵 타이쿤: 노릇한 붕어빵 한 마리
-  bungeo(ctx) {
-    px(ctx, PAL.R, 0, 0, 16, 16);
-    for (let x = 0; x < 16; x += 4) px(ctx, PAL.W, x, 0, 2, 3); // 차양 줄무늬
-    const fish = [
-      '....KKKKKK...KK.',
-      '..KKYYYYYYKK.KYK',
-      '.KYKYOYYOYYYKKYK',
-      'KYYYYOYYOYYYYYK.',
-      'KYYYYOYYOYYYYYK.',
-      '.KYYYYYYYYYYKKYK',
-      '..KKYYYYYYKK.KYK',
-      '....KKKKKK...KK.',
-    ];
-    fish.forEach((row, y) => [...row].forEach((c, x) => c !== '.' && px(ctx, PAL[c], x, 5 + y)));
-    px(ctx, PAL.N, 0, 14, 16, 2);
+  // 나는야 월급루팡: 모니터 너머로 째려보는 팀장님 눈 + 내 모니터
+  sneak(ctx) {
+    px(ctx, '#e9dcc4', 0, 0, 16, 16);               // 사무실 벽
+    px(ctx, '#2b2d3a', 4, 1, 8, 3);                 // 팀장님 머리
+    px(ctx, '#f1c9a5', 4, 4, 8, 3);                 // 얼굴
+    px(ctx, PAL.K, 5, 5, 2, 1); px(ctx, PAL.K, 9, 5, 2, 1); // 째려보는 눈
+    px(ctx, PAL.K, 1, 7, 14, 8);                    // 내 모니터
+    px(ctx, '#41a6f6', 2, 8, 12, 6);                // 게임 화면
+    px(ctx, PAL.W, 7, 10, 2, 3); px(ctx, PAL.Y, 4, 9); px(ctx, PAL.Y, 11, 11);
+    px(ctx, '#7a7f8c', 6, 15, 4, 1);
   },
   // 펭귄 얼음 점프: 바다 위 얼음에 선 펭귄
   penguin(ctx) {

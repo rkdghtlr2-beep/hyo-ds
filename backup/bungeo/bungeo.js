@@ -748,7 +748,12 @@ export function createBungeo(canvas, { onScore, onGameOver }) {
     bb.over = true;
     onGameOver(bb.total, {
       title: "평점 0점… 폐업",
-      detail: `악플이 쌓여 ${bb.day}일차에 문을 닫았어요\n번 돈 ${fmtWon(bb.total)}원\n판매 ${bb.served}명 · 화난 손님 ${bb.angry}명`,
+      detail: `악플이 쌓여 ${bb.day}일차에 문을 닫았어요`,
+      rows: [
+        ['장사한 날', `${bb.day}일`],
+        ['판매한 손님', `${bb.served}명`],
+        ['화난 손님', `${bb.angry}명`],
+      ],
     });
   }
 
@@ -797,7 +802,11 @@ export function createBungeo(canvas, { onScore, onGameOver }) {
       bb.over = true;
       onGameOver(bb.total, {
         title: bankrupt ? "파산…" : `${bb.day}일차 목표 실패`,
-        detail: `${bb.day}일차까지 장사\n번 돈 ${fmtWon(bb.total)}원\n판매 ${bb.served}명 · 화난 손님 ${bb.angry}명`,
+        rows: [
+          ['장사한 날', `${bb.day}일`],
+          ['판매한 손님', `${bb.served}명`],
+          ['화난 손님', `${bb.angry}명`],
+        ],
       });
     }
   }

@@ -391,13 +391,13 @@ export function createMole(canvas, { onScore, onGameOver }) {
     s.fx = [];
     s.banner = null;
     const c = s.count;
-    const detail = [
-      `두더지 ${c.mole}번`,
-      `황금 두더지 ${c.gold}번`,
-      `피버타임 ${c.fever}번`,
-      `헛방질 ${c.miss}번`,
-    ].join('\n');
-    onGameOver(s.score, { detail });
+    const rows = [
+      ['두더지', `${c.mole}번`],
+      ['황금 두더지', `${c.gold}번`],
+      ['피버타임', `${c.fever}번`],
+      ['헛방질', `${c.miss}번`],
+    ];
+    onGameOver(s.score, { rows });
   }
 
   const bind = (on) => canvas[on ? 'addEventListener' : 'removeEventListener']('pointerdown', onDown);

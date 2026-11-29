@@ -1,7 +1,7 @@
 import { makeIcon, drawSprite, pixelEllipse, PAL } from './sprites.js';
 import { createMole } from './games/mole.js';
 import { createFighter } from './games/fighter.js';
-import { createBungeo } from './games/bungeo.js';
+import { createSneak } from './games/sneak.js';
 import { createPenguin } from './games/penguin.js';
 import { createDodge } from './games/dodge.js';
 import { initPad, resetPad } from './pad.js';
@@ -19,13 +19,13 @@ const GAMES = [
   { id: 'fight', name: '도트 격투', ready: true, isNew: true, create: createFighter, size: [160, 120], pad: true, pvp: true,
     legend: 'A 주먹 · B 발차기 · C 점프 · D 막기',
     help: '1P vs CPU 대전!\n\n← → 이동 · ↓ 앉기\nAAA 주먹 연속기\nBBB 발 연속기\n← → 누른 채 A·B 돌진 공격\n↑ 누른 채 A·B 띄우기' },
-  // 점수 = 번 돈 합계 (원)
-  { id: 'bungeo', name: '붕어빵 타이쿤', ready: true, isNew: true, create: createBungeo, size: [1080, 1920], unit: '원',
-    help: '빈 틀을 눌러 반죽, 한 번 더 눌러 속!\n노릇해지면 뒤집고, 또 노릇하면 꺼내기\n너무 오래 두면 타요\n\n손님을 눌러 주문대로 팔고\n하루(60초) 매출 목표를 채우세요\n날이 갈수록 손님이 까다로워져요\n장사가 끝나면 임대료! 못 내면 파산' },
   { id: 'penguin', name: '펭귄 얼음 점프', ready: true, isNew: true, create: createPenguin,
     help: '터치하면 펭귄이 위쪽 얼음으로 폴짝!\n얼음 한가운데 착지하면 퍼펙트\n퍼펙트 4번이면 무지개 질주!\n\n오래 서 있으면 얼음이 녹아요\n생선은 보너스, 물개는 조심!' },
   { id: 'dodge', name: '별똥별 피하기', ready: true, isNew: true, create: createDodge,
-    help: '하늘로 날아오르는 토끼!\n화면 왼쪽·오른쪽을 눌러\n떨어지는 별똥별을 피하세요\n빨간 느낌표가 떨어질 자리예요\n\n떡 5개를 모으면 벌크업!\n근육 토끼가 별똥별을 쳐내요' },
+    help: '하늘로 날아오르는 토끼!\n화면 왼쪽·오른쪽을 눌러\n떨어지는 별똥별을 피하세요\n\n위쪽에 떡이 깜빡이면 그 자리로 떡이 떨어져요\n떡 5개를 모으면 벌크업!\n근육 토끼가 별똥별을 쳐내요' },
+  // 붕어빵 타이쿤은 내림 (backup/bungeo 에 보관)
+  { id: 'sneak', name: '나는야 월급루팡', ready: true, isNew: true, create: createSneak,
+    help: '등 뒤 팀장님 몰래 게임하기!\n게임하는 시간만큼 점수가 올라가요\n\n모니터 위 거울로 팀장님을 살피세요\n움찔하면 곧 의자를 돌려 내 화면을 봐요\n[Alt+Tab] 을 꾹 누르고 있으면 일하는 화면\n(화면 아무 곳이나 꾹 · Tab 키)\n팀장님이 쳐다보는 동안 손을 떼면 들켜요\n\n아슬아슬하게 바꾸면 피버 게이지 +1\n5칸이 차면 동료가 독침으로 팀장님을 재워요\n(피버 타임: 점수 2배!)\n\n들키면 인사평가 -1점\n5점을 다 잃으면 해고…' },
   { id: 'jump', name: '폴짝 점프', ready: false },
   { id: 'rhythm', name: '박자 맞추기', ready: false },
   { id: 'number', name: '숫자 순서', ready: false },
@@ -182,9 +182,18 @@ window.addEventListener('resize', fitCanvas);
 
 // subs: 아래에 함께 보여 줄 보조 버튼 [{ label, onClick, keep }] (keep: 눌러도 안내창을 닫지 않음)
 // btn 이 비어 있으면 큰 버튼을 숨김
-function showOverlay(title, text, btn, onClick, subs = []) {
+// rows: 결과 내역 표 [[항목, 값], ...] (없으면 표를 숨김)
+function showOverlay(title, text, btn, onClick, subs = [], rows = null) {
   $('ovTitle').textContent = title;
   $('ovText').textContent = text;
+  const table = $('ovRows'), body = table.tBodies[0];
+  body.innerHTML = '';
+  for (const [label, value] of rows || []) {
+    const tr = body.insertRow();
+    tr.insertCell().textContent = label;
+    tr.insertCell().textContent = value;
+  }
+  table.classList.toggle('hidden', !rows?.length);
   $('ovBtn').classList.toggle('hidden', !btn);
   $('ovBtn').textContent = btn || '';
   $('ovBtn').onclick = () => { $('overlay').classList.add('hidden'); onClick(); };
@@ -268,7 +277,8 @@ function openGame(g) {
   current?.stop();
   current = g.create(canvas, {
     onScore: (s) => { $('playScore').textContent = g.unit ? fmt(g, s) : s; },
-    // meta.title: 게임이 정한 제목 (예: 격투의 '승리!', '패배'), meta.detail: 결과 창에 덧붙일 내용
+    // meta.title: 게임이 정한 제목 (예: 격투의 '승리!', '패배'), meta.detail: 결과 창에 덧붙일 글
+    // meta.rows: 결과 내역 표 [[항목, 값], ...]
     onGameOver: (s, meta = {}) => {
       const best = getBest(g.id);
       const isBest = s > best;
@@ -278,7 +288,7 @@ function openGame(g) {
       showOverlay(meta.title || (isBest ? '최고 기록!' : '게임 끝'),
         `${g.unit === '원' ? '번 돈' : '점수'} ${fmt(g, s)}\n최고 ${fmt(g, Math.max(s, best))}` + (meta.detail ? `\n\n${meta.detail}` : ''),
         '다시 하기', () => current.start(),
-        [{ label: '순위 보기', onClick: () => showRank(g, at), keep: true }, exitSub]);
+        [{ label: '순위 보기', onClick: () => showRank(g, at), keep: true }, exitSub], meta.rows);
     },
   });
   const subs = g.pvp ? [{ label: '친구와 대전', onClick: () => openLobby(g) }] : [];

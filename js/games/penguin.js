@@ -96,39 +96,127 @@ function drawSpriteScaled(ctx, name, x, y, w, h, swap) {
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(spriteCanvas, x, y, w, h);
 }
-// 물개 (동글동글, 분홍 볼)
-SPRITES.seal = [
-  '..KKKKK.......',
-  '.KSSSSSK......',
-  'KSKSSSKSK.....',
-  'KSSSDSSSK..KK.',
-  'KPSSSSSPKKKSSK',
-  'KSSSSSSSSSSSK.',
-  '.KSKSSSSSSSK..',
-  '..KKKKKKKKK...',
-];
-// 펭귄을 밀어낸 물개 (눈 감고 혀 내밀며 메롱)
-SPRITES.sealTease = [
-  '..KKKKK.......',
-  '.KSSSSSK......',
-  'KSKSSSKKK.....',
-  'KSSSDSSSK..KK.',
-  'KPSSRSSPKKKSSK',
-  'KSSSRSSSSSSSK.',
-  '.KSKSSSSSSSK..',
-  '..KKKKKKKKK...',
-];
-// 무지개 질주 때 물 밖으로 고개를 내민 물고기 (선글라스)
-SPRITES.fishUp = [
-  '..KKKK..',
-  '.KOOOOK.',
-  'KDDDDDDK',
-  'KDWDDWDK',
-  'KOOOOOOK',
-  'KOOKKOOK',
-  'KOOOOOOK',
-  '.KOOOOK.',
-];
+// 물개 (30x16 칸, 1칸 = 1px). 둥근 머리 + 길게 누운 몸 + 꼬리지느러미를 모양으로 찍고 얼굴을 덮어 그림
+//  글자: S 몸, H 밝은 배, D 코, P 볼, T 혀
+//  face: 머리 안쪽(가로 13칸, 4~11번째 줄)에 덮을 얼굴. '.' 은 그대로 둠
+function makeSeal(face) {
+  const GW = 30, GH = 16;
+  const g = Array.from({ length: GH }, () => Array(GW).fill('.'));
+  const tail = [[25.5, 10], [29.6, 6.6], [29.6, 8.6], [28, 10.6], [29.6, 12.6], [29.6, 14.4], [25.5, 12.4]];
+  const inPoly = (pts, X, Y) => {
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > Y) !== (yj > Y) && X < ((xj - xi) * (Y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const X = x + 0.5, Y = y + 0.5;
+    const head = (X - 8.5) ** 2 + (Y - 7.6) ** 2 <= 7 * 7;
+    const body = ((X - 16) / 12) ** 2 + ((Y - 10.4) / 4.6) ** 2 <= 1;
+    if (head || body) g[y][x] = Y > 12.5 && X > 6 && X < 25 ? 'H' : 'S';
+    else if (inPoly(tail, X, Y)) g[y][x] = 'S';
+  }
+  // 앞지느러미
+  for (const [x, y] of [[13, 14], [14, 14], [15, 14], [14, 13]]) g[y][x] = 'S';
+  // 테두리 2px (다른 그림들이 칸당 2px 라 테두리도 2px): 바깥 한 칸 + 몸 가장자리 안쪽 한 칸
+  const out = g.map((row) => row.slice());
+  const N4 = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const filled = (x, y) => g[y]?.[x] !== undefined && g[y][x] !== '.';
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    if (!filled(x, y)) { if (N4.some(([dx, dy]) => filled(x + dx, y + dy))) out[y][x] = 'K'; }
+    else if (N4.some(([dx, dy]) => !filled(x + dx, y + dy))) out[y][x] = 'K';
+  }
+  // 앞지느러미 윤곽
+  out[14][12] = 'K'; out[13][13] = 'K'; out[13][15] = 'K'; out[14][16] = 'K';
+  face.forEach((row, i) => [...row].forEach((c, j) => { if (c !== '.') out[4 + i][2 + j] = c; }));
+  return out.map((row) => row.join(''));
+}
+// 평소: 동그란 눈, 분홍 볼, 살짝 웃는 입
+SPRITES.seal = makeSeal([
+  '.............',
+  '...KK...KK...',
+  '.PPKK...KKPP.',
+  '.....DDD.....',
+  '....K.D.K....',
+  '.....KKK.....',
+  '.............',
+  '.............',
+]);
+// 무지개 질주에 퉁 맞아 날아갈 때: X X 눈, 동그랗게 벌린 입
+SPRITES.sealHit = makeSeal([
+  '..K.K...K.K..',
+  '...K.....K...',
+  '.PK.K...K.KP.',
+  '......D......',
+  '.....KKK.....',
+  '.....KTK.....',
+  '.....KKK.....',
+  '.............',
+]);
+// 펭귄이 빠지면: ^^ 눈웃음 치며 혀를 쏙 내밀고 메롱
+SPRITES.sealTease = makeSeal([
+  '...KK...KK...',
+  '..K..K.K..K..',
+  '.PP..DDD..PP.',
+  '...K..D..K...',
+  '....KKKKK....',
+  '....KTTTK....',
+  '.....KTK.....',
+  '......K......',
+]);
+// 무지개 질주 때 물 위로 튀어 오르는 무지개 물고기 (옆모습, 선글라스, 웃는 입)
+//  몸통은 타원·꼬리·지느러미 모양으로 찍고, 무지개 줄무늬는 비스듬히. 얼굴은 손으로 찍어 덮음
+//  글자: C 머리색, r o y g b u 무지개, v 연보라 지느러미, M 입 안, T 혀, P 볼, W 반짝임
+//  (질주 중에는 C·무지개·지느러미 색을 시간에 따라 돌려 무지개처럼 계속 바뀌게 함 — drawDancers)
+const FISH_COLS = {
+  K: '#0d0e18', W: '#ffffff', P: '#ff9ab8', M: '#7a1f2b', T: '#ff7aa0',
+  r: '#ff4a3d', o: '#ff9a2e', y: '#ffe14a', g: '#5fd35a', b: '#3aa0f0', u: '#9a6cf0', v: '#c9a6ff',
+};
+SPRITES.fishUp = (() => {
+  const GW = 27, GH = 17;
+  const g = Array.from({ length: GH }, () => Array(GW).fill('.'));
+  const inPoly = (pts, X, Y) => {
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > Y) !== (yj > Y) && X < ((xj - xi) * (Y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  const tail = [[17.5, 9], [26, 2.2], [23.6, 9], [26, 15.8]];      // 갈라진 꼬리
+  const dorsal = [[6.5, 3.6], [9.5, 0.6], [12.5, 1.2], [14, 3.6]];  // 등지느러미
+  const RAINBOW = ['r', 'o', 'y', 'g', 'b', 'u'];
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const X = x + 0.5, Y = y + 0.5;
+    const body = ((X - 10.5) / 9.5) ** 2 + ((Y - 9) / 6.6) ** 2 <= 1;
+    if (body) {
+      // 머리(앞쪽 아래)는 머리색, 나머지는 비스듬한 무지개 줄
+      const k = (X - 8.5 + (9 - Y) * 0.8) / 2.6;
+      g[y][x] = k < 0 ? 'C' : RAINBOW[Math.min(5, Math.floor(k))];
+    } else if (inPoly(tail, X, Y)) g[y][x] = (X > 21.5 && (y === 4 || y === 13)) || (X > 23 && y % 3 === 0) ? 'v' : 'u';
+    else if (inPoly(dorsal, X, Y)) g[y][x] = X > 11 ? 'r' : 'o';
+  }
+  // 가슴지느러미
+  for (const [x, y] of [[12, 12], [13, 12], [13, 13], [14, 13], [12, 11]]) g[y][x] = 'v';
+  // 테두리
+  const out = g.map((row) => row.slice());
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    if (g[y][x] !== '.') continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => g[y + dy]?.[x + dx] && g[y + dy][x + dx] !== '.')) out[y][x] = 'K';
+  }
+  // 얼굴: 선글라스 (두 알 + 가운데 다리), 반짝임, 웃는 입, 볼
+  const put = (x, y, c) => { out[y][x] = c; };
+  for (let x = 0; x <= 10; x++) put(x, 6, 'K');
+  for (const x of [0, 1, 2, 3, 4, 6, 7, 8, 9, 10]) put(x, 7, 'K');
+  for (const x of [1, 2, 3, 7, 8, 9]) put(x, 8, 'K');
+  put(1, 7, 'W'); put(7, 7, 'W');
+  put(3, 10, 'K'); put(4, 10, 'M'); put(5, 10, 'T'); put(6, 10, 'K');
+  put(4, 11, 'K'); put(5, 11, 'K');
+  put(2, 10, 'P'); put(7, 10, 'P');
+  return out.map((row) => row.join(''));
+})();
 // 생선
 SPRITES.fishie = [
   '..KKKKK.KK',
@@ -218,7 +306,6 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
     const onFloe = Math.abs(off) <= f.w / 2 - 2;
     // 물개를 밟으면 미끄러져 빠짐
     const onSeal = f.seal !== null && Math.abs(off - f.seal) < 9;
-    if (onSeal) f.sealTease = true; // 물개가 메롱
     if (!onFloe || onSeal) return fall(onSeal ? '물개한테 밀렸어요!' : null, f);
 
     s.cur++;
@@ -287,7 +374,19 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
     s.px = f.x;
     const y = screenY(s.cur);
     let gain = 20;
-    if (f.seal !== null) { pop(f.x, y - 22, '물개 퉁!', '#ff9df0'); f.seal = null; gain += 20; }
+    if (f.seal !== null) {
+      // 물개가 빙글빙글 돌며 바깥쪽으로 포물선을 그리며 날아감
+      const dir = f.seal < 0 ? -1 : 1;
+      const sx = f.x + f.seal;
+      s.fx.push({ type: 'flySeal', x: sx, y: y - 8, vx: dir * rand(90, 130), vy: -rand(200, 250), rot: 0, vr: dir * rand(9, 13), flip: dir < 0, t: 1.4 });
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 * i) / 8;
+        s.fx.push({ type: 'star', x: sx, y: y - 8, vx: Math.cos(a) * 80, vy: Math.sin(a) * 50 - 30, t: 0.35 });
+      }
+      pop(f.x, y - 22, '물개 퉁!', '#ff9df0');
+      f.seal = null;
+      gain += 20;
+    }
     if (f.fish !== null) { gain += 30; s.fishes++; pop(f.x, y - 34, '생선 +30', PAL.O); f.fish = null; }
     s.score += gain;
     onScore(s.score);
@@ -303,6 +402,11 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
 
   // 바다에 빠짐 (msg: 빠진 이유, f: 빠진 곳의 얼음)
   function fall(msg, f) {
+    // 물개한테 밀렸든, 얼음을 못 밟았든, 얼음이 녹았든 — 화면에 나와 있는 물개는 모두 ^^ 눈웃음 치며 메롱
+    for (let n = s.cur - 1; n <= s.cur + 4; n++) {
+      const g = floeAt(n);
+      if (g && g.seal !== null) g.sealTease = true;
+    }
     s.state = 'fall';
     s.t = 0;
     s.fallY = f ? screenY(f.n) : screenY(s.cur);
@@ -333,14 +437,17 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
       // 바다에서 물고기들이 고개를 내밀고 몸을 흔듦
       s.leapT = (s.leapT || 0) - dt;
       const fish = s.fx.filter((e) => e.type === 'dance');
-      if (s.leapT <= 0 && fish.length < 14) {
-        s.leapT = rand(0.08, 0.18);
+      if (s.leapT <= 0 && fish.length < 6) { // 한 번에 최대 6마리
+        s.leapT = rand(0.3, 0.5);
         // 다른 물고기와 겹치지 않는 자리를 몇 번 찾아봄 (화면 기준으로 고정)
         for (let i = 0; i < 6; i++) {
           const x = Math.round(rand(16, W - 16)), y = Math.round(rand(56, H - 16));
-          if (fish.some((f) => Math.abs(f.x - x) < 24 && Math.abs(f.y - y) < 22)) continue;
+          if (fish.some((f) => Math.abs(f.x - x) < 32 && Math.abs(f.y - y) < 24)) continue;
           const life = rand(1.4, 2.2);
-          s.fx.push({ type: 'dance', x, y, t: life, life, hue: Math.floor(rand(0, 360)), ph: rand(0, 6), sp: rand(14, 20) });
+          s.fx.push({
+            type: 'dance', x, y, t: life, life, ph: rand(0, 6), sp: rand(14, 20),
+            hue: Math.floor(rand(0, 360)), flip: Math.random() < 0.5, // 시작 색, 바라보는 방향
+          });
           break;
         }
       }
@@ -388,6 +495,7 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
     for (const e of s.fx) {
       e.t -= dt;
       if (e.type === 'star' || e.type === 'drop') { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 380 * dt; }
+      else if (e.type === 'flySeal') { e.x += e.vx * dt; e.y += e.vy * dt; e.vy += 420 * dt; e.rot += e.vr * dt; }
       else if (e.type === 'text') e.y -= 22 * dt;
     }
     s.fx = s.fx.filter((e) => e.t > 0);
@@ -396,7 +504,12 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
   function finish() {
     s.state = 'over';
     onGameOver(s.score, {
-      detail: `건넌 얼음 ${s.cur}개\n퍼펙트 ${s.perfects}번\n무지개 질주 ${s.feverRuns}번\n생선 ${s.fishes}마리`,
+      rows: [
+        ['건넌 얼음', `${s.cur}개`],
+        ['퍼펙트', `${s.perfects}번`],
+        ['무지개 질주', `${s.feverRuns}번`],
+        ['생선', `${s.fishes}마리`],
+      ],
     });
   }
 
@@ -453,7 +566,7 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
       const sx = Math.round(x + f.seal); // 소수점 위치에서 좌우를 뒤집으면 도트가 깨짐
       if (f.seal < 0) { ctx.translate(sx, 0); ctx.scale(-1, 1); ctx.translate(-sx, 0); }
       const laugh = f.sealTease ? Math.round(Math.abs(Math.sin(s.time * 18)) * 2) : 0; // 낄낄 들썩임
-      drawSprite(ctx, f.sealTease ? 'sealTease' : 'seal', sx - 14, y - 15 - laugh, 2, { S: '#aab8c6', D: '#2b2d3a', P: '#ff9fb8' });
+      drawSprite(ctx, f.sealTease ? 'sealTease' : 'seal', sx - 15, y - 15 - laugh, 1, { S: '#aab8c6', H: '#d6e0ea', D: '#2b2d3a', P: '#ff9fb8', T: '#ff6f91' });
       ctx.restore();
     }
     ctx.globalAlpha = 1;
@@ -511,18 +624,22 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
       const tt = s.time * e.sp + e.ph;
       ctx.save();
       ctx.translate(e.x, y);
-      ctx.beginPath(); ctx.rect(-20, -32, 40, 32); ctx.clip();
-      // 좌우로 들썩이고, 위아래로 통통 튀고, 크게 흔들기
-      ctx.translate(Math.round(Math.sin(tt) * 3), Math.round((1 - k) * 18 - Math.abs(Math.sin(tt * 1.5)) * 5));
-      ctx.rotate(Math.sin(tt * 2) * 0.6);
-      // 한 마리씩 펭귄처럼 무지개빛
+      ctx.beginPath(); ctx.rect(-22, -34, 44, 34); ctx.clip();
+      // 좌우로 들썩이고, 위아래로 통통 튀고, 살랑살랑 흔들기 (도트가 덜 깨지게 기울기는 작게)
+      ctx.translate(Math.round(Math.sin(tt) * 3), Math.round((1 - k) * 20 - Math.abs(Math.sin(tt * 1.5)) * 5));
+      ctx.rotate(Math.sin(tt * 2) * 0.25);
+      if (e.flip) ctx.scale(-1, 1);
+      // 색이 무지개처럼 계속 바뀜: 머리·줄무늬·꼬리 색을 시간에 따라 돌림 (선글라스·입·볼은 그대로)
       const hue = (e.hue + s.time * 500) % 360;
-      drawSpriteScaled(ctx, 'fishUp', -8, -15, 16, 16, { K: `hsl(${hue},85%,45%)`, O: `hsl(${(hue + 60) % 360},90%,65%)`, D: '#0d0e18' });
+      const hsl = (h, sat, l) => `hsl(${(h + 360) % 360},${sat}%,${l}%)`;
+      const swap = { ...FISH_COLS, C: hsl(hue, 85, 78), v: hsl(hue + 270, 80, 80) };
+      ['r', 'o', 'y', 'g', 'b', 'u'].forEach((c, i) => { swap[c] = hsl(hue + 30 + i * 50, 90, 60); });
+      drawSpriteScaled(ctx, 'fishUp', -13, -16, 27, 17, swap);
       ctx.restore();
       // 물결
       ctx.fillStyle = '#bfe6ff';
-      ctx.fillRect(e.x - 9, y, 5, 1); ctx.fillRect(e.x + 5, y, 5, 1);
-      ctx.fillRect(e.x - 6, y + 2, 12, 1);
+      ctx.fillRect(e.x - 12, y, 7, 1); ctx.fillRect(e.x + 6, y, 7, 1);
+      ctx.fillRect(e.x - 8, y + 2, 16, 1);
     }
   }
 
@@ -542,6 +659,14 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
       } else if (e.type === 'drop') {
         ctx.fillStyle = '#bfe6ff';
         ctx.fillRect(Math.round(e.x), Math.round(e.y), 2, 2);
+      } else if (e.type === 'flySeal') {
+        // 퉁 맞은 물개: 빙글빙글 돌며 날아감
+        ctx.save();
+        ctx.translate(Math.round(e.x), Math.round(e.y));
+        ctx.rotate(e.rot);
+        if (e.flip) ctx.scale(-1, 1);
+        drawSpriteScaled(ctx, 'sealHit', -15, -8, 30, 16, { S: '#aab8c6', H: '#d6e0ea', D: '#2b2d3a', P: '#ff9fb8', T: '#ff6f91' });
+        ctx.restore();
       } else if (e.type === 'ring' || e.type === 'wave') {
         const life = e.type === 'ring' ? 0.25 : 0.6;
         const r = 8 + (1 - e.t / life) * (e.type === 'ring' ? 16 : 26);

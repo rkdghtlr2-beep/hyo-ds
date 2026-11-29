@@ -511,7 +511,14 @@ export function createFighter(canvas, { onScore, onGameOver, net = null, names =
     const title = { win: '승리!', lose: '패배', draw: '무승부' }[s.result];
     if (s.result === 'win') s.score += 1000 + s.p.hp * 10 + Math.ceil(s.time) * 10;
     onScore(s.score);
-    onGameOver(s.score, { title });
+    onGameOver(s.score, {
+      title,
+      rows: [
+        ['내 체력', `${Math.max(0, Math.round(s.p.hp))} / ${MAX_HP}`],
+        ['상대 체력', `${Math.max(0, Math.round(s.c.hp))} / ${MAX_HP}`],
+        ['남은 시간', `${Math.max(0, Math.ceil(s.time))}초`],
+      ],
+    });
   }
 
   function update(dt) {

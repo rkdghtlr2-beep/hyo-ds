@@ -1,6 +1,6 @@
 // 별똥별 피하기: 하늘로 날아오르는 토끼를 화면 왼쪽·오른쪽을 눌러 움직여, 쏟아지는 별똥별을 피한다
 //  - 땅에서 출발해 구름, 달, 행성을 지나 우주 끝까지 날아감 (배경이 점점 바뀜)
-//  - 별똥별이 나오기 직전 화면 위쪽에 빨간 느낌표로 미리 알려 줌
+//  - 떡이 나오기 직전 화면 위쪽에 떡 모양을 깜빡여 떨어질 자리를 알려 줌 (별똥별은 예고 없음)
 //  - 아슬아슬하게 피하면 추가 점수
 //  - 가끔 내려오는 떡을 5개 모으면 '벌크업!' → 근육 토끼가 되어 별똥별을 쳐냄 (쳐낸 별똥별도 점수)
 import { drawSprite, pixelEllipse, PAL, SPRITES } from '../sprites.js';
@@ -14,8 +14,9 @@ const RW = 12 * SC;      // 토끼 너비
 const RH = 16 * SC;      // 토끼 높이
 const MAX_V = 130;       // 토끼 최고 속도
 const CAKES_NEED = 5;    // 벌크업에 필요한 떡 개수
-const FEVER_TIME = 6;    // 벌크업 시간(초)
-const BUFF_SC = 3;       // 근육 토끼 배율
+const FEVER_TIME = 9;    // 벌크업 시간(초)
+const SAD_TIME = 1.5;    // 벌크업이 끝난 뒤 시무룩해하는 시간(초)
+const BUFF_SC = 2;       // 근육 토끼 한 칸 크기(px). 그림 칸이 촘촘해서 보통 토끼와 같은 2px
 
 // ---------- 토끼 그림 (조각을 조합해 표정을 바꿈) ----------
 const EARS = [
@@ -34,41 +35,298 @@ const EYES = {
   dead: ['KWKWKWWKWKWK', 'KWWKWWWWKWWK', 'KWKWKWWKWKWK'],  // X X 눈
 };
 const NOSE = 'KWPWWPPWWPWK';
+const NOSE_TEAR = 'KWBWWPPWWBWK'; // 볼에 눈물 한 방울
 const MOUTH = {
   normal: 'KWWWWKKWWWWK',
   wow: 'KWWWKRRKWWWK',
   happy: 'KWWWKRRKWWWK',
   dead: 'KWWWKKKKWWWK',
+  sad: 'KWWWWKKWWWWK',
 };
+// 시무룩하면 귀가 양옆으로 축 처짐
+const EARS_SAD = [
+  '............',
+  'KK........KK',
+  'KWPK....KPWK',
+  '.KWPK..KPWK.',
+  '..KWK..KWK..',
+];
+EYES.sad = ['KWWWKWWKWWWK', 'KWKWWWWWWKWK', 'KWWKWWWWKWWK']; // 안쪽이 올라간 눈썹 + 처진 눈
 const BODY = ['.KWWWWWWWWK.', 'KSWWWWWWWWSK', 'KWKWWWWWWKWK', '.KWWWWWWWWK.', '..KKK..KKK..'];
-const rabbit = (eyes, mouth = 'normal') => [...EARS, TOP, ...EYES[eyes], NOSE, MOUTH[mouth], ...BODY];
+const rabbit = (eyes, mouth = 'normal', ears = EARS, nose = NOSE) => [...ears, TOP, ...EYES[eyes], nose, MOUTH[mouth], ...BODY];
 SPRITES.rabbit = rabbit('normal');
 SPRITES.rabbitBlink = rabbit('blink');
-SPRITES.rabbitWow = rabbit('wow', 'wow');
+// 아슬아슬하게 스칠 때: 세로로 긴 점 눈, 양 볼 홍조, 세로로 긴 동그란 입을 벌리고 깜짝
+SPRITES.rabbitWow = [
+  ...EARS, TOP,
+  'KWWWWWWWWWWK',
+  'KWWKWWWWKWWK',  // 눈 (세로 2칸)
+  'KWWKWWWWKWWK',
+  'KWPWWKKWWPWK',  // 볼 홍조(기본 표정과 같은 자리) + 입 위
+  'KWWWKRRKWWWK',  // 벌린 입
+  '.KWWKRRKWWK.',
+  'KSWWWKKWWWSK',  // 입 아래
+  ...BODY.slice(2),
+];
 SPRITES.rabbitHappy = rabbit('happy', 'happy');
 SPRITES.rabbitDead = rabbit('dead', 'dead');
+SPRITES.rabbitSad = rabbit('sad', 'sad', EARS_SAD, NOSE_TEAR);
 
-// 근육 토끼 (양팔 알통 자세, 부릅뜬 눈, 이를 꽉 문 입)
-SPRITES.rabbitBuff = [
-  '.....KK....KK.....',
-  '....KWPK..KPWK....',
-  '....KWPK..KPWK....',
-  '....KWPK..KPWK....',
-  '.....KWK..KWK.....',
-  '....KKWKKKKWKK....',
-  '.KK.KWWWWWWWWK.KK.',
-  'KWWKKWKKWWKKWKKWWK',
-  'KWWKKWWKWWKWWKKWWK',
-  'KWWKKPWWPPWWPKKWWK',
-  'KWWKKWKWKWKWWKKWWK',
-  'KWWWKKWWWWWWKKWWWK',
-  'KWWWWKWWWWWWKWWWWK',
-  '.KKWWWWWKKWWWWWKK.',
-  '...KWWWWKKWWWWK...',
-  '...KWWWWWWWWWWK...',
-  '...KWWWKKKKWWWK...',
-  '...KKKK....KKKK...',
+// ---------- 근육 토끼: 보디빌딩 포즈 3가지 (벌크업할 때 하나를 골라 보여 줌) ----------
+// 참고 그림을 칸 단위로 옮겨 찍은 도트 (약 40x52 칸, 보통 토끼와 같은 칸당 2px)
+//  1) 프론트 더블 바이셉스: 양팔을 들어 알통 자랑
+//  2) 프론트 랫 스프레드: 손을 허리에 얹고 등 근육(날개)을 활짝
+//  3) 사이드 체스트: 옆으로 서서 가슴을 내밀고, 앞팔을 굽혀 가슴 앞에서 주먹을 맞잡음
+// 눈은 이글이글 불꽃. 근육 음영용 회색 3단계와 불꽃 색을 팔레트에 더함
+Object.assign(PAL, {
+  L: '#dcdcdc', // 밝은 회색 (근육 음영)
+  M: '#b4b4b4', // 회색
+  A: '#84848a', // 진한 회색
+  F: '#8c1414', // 불꽃 테두리 (검붉은색)
+  J: '#f99a3e', // 불꽃 주황 / 발
+  Q: '#ffd23c', // 불꽃 노랑
+});
+const BUFF_EYES = { buffBiceps: [[16.9, 8], [25.6, 7]], buffLats: [[16, 8], [24.8, 8]], buffChest: [[10.3, 7], [19, 8]] }; // 눈 불꽃의 가운데 x, 맨 위 y (칸)
+SPRITES.buffBiceps = [
+  '................KKK.....KKK................',
+  '...............KKKKK...KKKKK...............',
+  '...............KWPPK...KPPWK...............',
+  '...............KWPPK...KPPWK...............',
+  '...............KWPPK...KPPWK...............',
+  '...............KKWWK...KWKKK...............',
+  '................KWWKKKKKWKK................',
+  '...............KKWWWWWWWWFK................',
+  '..............KFFFWWWWWWFFFK...............',
+  '..............KFFJFWWWWWFJFFK..............',
+  '.....KKKKK....KJQQJWWWWFJQQFK....KKKKK.....',
+  '....KWWWWLK...KFWWJWWWWFQWQFK...KWWWWWK....',
+  '...KWWWWWWK...KWFFWWKKKWFFFWK...KWWWWWWK...',
+  '..KWWWKMMKK...KWWWWWKPKWWWWWK...KKMLKWWKK..',
+  '..KWWWKKK.....KWWWWWWWWWWWWWK....KKKKWWWK..',
+  '.KWWWWK.......KLWWWWWWWWWWWMK.......KWWWLK.',
+  '.KWWWWKKKKKKKKKKWWWWWWWWWWWKK.KKKKKKKWWWWK.',
+  'KWWWWWKKWKWWWKWMKKWWWWWWWKKWLKWWWKWKKWWWWWK',
+  'KWWWWKWWWWAWAWWWWWKKWWWKKWWWWWWWAWWWKKWWWWK',
+  'KWWMAWWWWWWWWWWWWWWWKKKWWWWWWWWWWWWWWWAWWLK',
+  '.KWWWWWMMMWMWWWWWWWWWKWWWWWWWWWMWMMMWWWWWK.',
+  '.KKMWWWWWWWKMWWWWWWWWKWWWWWWWWMKWWWWWWWMKK.',
+  '..KKKMWWWWMKKMWWWWWWWKWWWWWWWMKKMWWWMMKKK..',
+  '....KKKMMMKMKKMAWWWWMKMWWWWAMKMMKMMMKKK....',
+  '.......KKKKMMKKMMMMMKKKMMMMMKMMMKKKK.......',
+  '..........KKMMMKKKKKWMLKKKKKMMMKK..........',
+  '...........KMMMWMWWWWAWWWWAWMMKK...........',
+  '............KMWMWAWWWAWWWAWMWKK............',
+  '.............KMWWAMMMMMMMMWLKK.............',
+  '..............KWLAWWWAWWWAWWK..............',
+  '...............KWAAWWAWWAWWK...............',
+  '...............KWWMMMMMMMWLK...............',
+  '...............KKWMWWAWWAWKK...............',
+  '..............KWWKKWWMWWKKWKK..............',
+  '.............KWWWWKKKKKKKWWWWK.............',
+  '............KWWWWWKKKKKKWWWWWWK............',
+  '...........KKWWMWWMKKKKKMWWAWWK............',
+  '...........KWWAWWMWWKKKWMWWWAWWK...........',
+  '...........KWWWWWMWMKKKWWWWWKWWK...........',
+  '...........KWWWWWMWKK.KKWMWWKMWK...........',
+  '...........KKWKWWMKK...KKMWWKWK............',
+  '...........KWWLWKKK.....KKWWWWK............',
+  '...........KKMWKKK.......KKWWMKK...........',
+  '...........KWMWWWK.......KWWWMWK...........',
+  '...........KWWWWWK.......KWWWWWK...........',
+  '...........KKWWWKK.......KKWWWK............',
+  '............KWWKK.........KWWWK............',
+  '............KWWK..........KKWWK............',
+  '...........KKWWK...........KWWKK...........',
+  '..........KJJJJK...........KJJJJK..........',
+  '..........KJJJJK...........KJJJJK..........',
+  '..........KKKKKK...........KKKKKK..........',
 ];
+SPRITES.buffLats = [
+  '...............KKK.....KKK..............',
+  '..............KKKKK....KKK..............',
+  '..............KWPPK...KPPWK.............',
+  '..............KWPPK...KPPWK.............',
+  '..............KWPPK...KPPWK.............',
+  '..............KKKWK...KWKKK.............',
+  '...............KKWKKKKKWKK..............',
+  '..............KKWWWWWWWWWK..............',
+  '.............KFFFFWWWWWFFFK.............',
+  '.............KFJJFWWWWWFJJFK............',
+  '.............KJQQJWWWWFJQQJK............',
+  '.............KFWWJWWWWWQWWFK............',
+  '.............KLFFWLKKKLWFFWK............',
+  '.............KWWWWWKPKWWWWWK............',
+  '.............KWWWWWWWWWWWWWK............',
+  '.............KKWWWWWWWWWWWKK............',
+  '.......KKKKKKWKKWWWWWWWWWKKWKKKKK.......',
+  '......KWWWWMWWWWKKKWWWKKKWWWWWWWWK......',
+  '....KKWWWWWWWWWWWWWKKKWWWWWWWWWWWWKK....',
+  '...KWWWWWWWWWWWWWWWWKWWWWWWWWWWWWWMWK...',
+  '..KWWWWMMMMWWWWWWWWWKWWWWWWWWMMMMWWWWK..',
+  '.KKWWMWWWMKMWWWWWWWWKWWWWWWWWKLWWWMWWKK.',
+  '.KWWMWWWWKKKMWMWWWWMKMWWWWMWKKKWWWWMWWK.',
+  'KWWWWLWWKKMMKKMMWWMKKKMWWMMKKMKKMWLWWWWK',
+  'KWWWWKKKK.KMMKKKKKKMMMKKKKKMMKKKKKKWWWWK',
+  'KWWWWWWK...KMMMMMWWWAWWWMMMMMK..KWWWWWWK',
+  '.KWWMWWWK...KWMWAWWWKWWWAMWKK..KWWWWWWK.',
+  '.KKWWMWWWK.KKKWMAAMMMMMAWWKKK.KKWWMWWKK.',
+  '..KKWWWWWWKWWKKWAWWWAWWWWKKWWKKWWWWWKK..',
+  '...KKKWWWWWWWWKKAWWWAWWAWKWWWWWWWWWKK...',
+  '.....KKKKMWWWWKWWAMMAAMAWKWWWWWKKKK.....',
+  '.........KKMWKKKWAWWAWWALKKWWMKK........',
+  '..........KKK.KKKAWWMWWKKKKKKK..........',
+  '.............KWWKKKKKKKKKWKK............',
+  '............KWWWWKKKKKKWWWWKK...........',
+  '...........KWWWWWWKKKKKWWWWWK...........',
+  '..........KWWWWWWMLKKKWMWAWWWK..........',
+  '..........KWWWWWWMWKKKWMWWAWWK..........',
+  '..........KWWKWWWMWK.KWMWWWWWK..........',
+  '..........KWWKWWWMKK.KKMWWWMWK..........',
+  '...........KWWKWWKK...KKWWKWKK..........',
+  '...........KWWWWKK.....KKWMWWK..........',
+  '...........KKWWKKK.....KKLWMKK..........',
+  '...........KWWWWWK.....KWWWMWK..........',
+  '...........KWWWWMK.....KWWWWWK..........',
+  '...........KKWWMK......KKWWWK...........',
+  '............KWWKK.......KKWWK...........',
+  '............KWWK.........KWWK...........',
+  '...........KKWWK........KWWWK...........',
+  '..........KJJJJK.........KJJJK..........',
+  '..........KJJJJK........KJJJJK..........',
+  '..........KKKKKK.........KKKKK..........',
+];
+SPRITES.buffChest = [
+  '..........KKK.....KK.....',
+  '.........KKKKK...KKKK....',
+  '.........KWPPK..KPPWK....',
+  '.........KWPPK..KPPWK....',
+  '.........KWPPK..KPPWK....',
+  '.........KKWWK..KWWKK....',
+  '..........KWWKKKKWWK.....',
+  '.........KFWWWWWWWWK.....',
+  '........KFFFWWWWWWFFK....',
+  '.......KFFJFWWWWWFFJFK...',
+  '.......KFJQJFWWWWJQQJK...',
+  '.......KFQWQFWWWWFWWJK...',
+  '.......KWFFWWKKKWWFFWK...',
+  '.......KWWWWWKPKWWWPWK...',
+  '.......KWWWWWWWWWWWWWK...',
+  '........KWWWWWWWWWWWKK...',
+  '......KKKKWWWWWWWWKKKK...',
+  '.....KLWMKKKWKKKKKWWWWK..',
+  '....KWWWWWWKWWWWWLWWWWWK.',
+  '....KWKWWWKWWWWWWKWWWWWWK',
+  '..KKWWKWWWKWWWWWWKLWWWLLK',
+  '..KWWWKWWWWWWWWMKKWWWWWK.',
+  '.KWWWWMKMKWMMMMMKWWWWMWK.',
+  '.KWWKKMKKWWWWWLMKWWWAWWK.',
+  'KWWWWKK.KKWWWWAMKWWMWWWK.',
+  'KWWMWWKKWWKWWLWKKKWWWWK..',
+  'KWWWWWWWKKKKWKKWWWWWWK...',
+  '.KMWWMKKLWKKKWWWWWMWWK...',
+  '..KKKKKWWWWWWWWMMWWWK....',
+  '......KWWWWWWWWWWWMK.....',
+  '......KKWWKKKKKKKKK......',
+  '.......KKKKWKKKKKK.......',
+  '.........KKKWWWWKKK......',
+  '........KKWWWWWWWKK......',
+  '.......KWWWWWWMWWKK......',
+  '......KWWWWWWMWWWKK......',
+  '.....KWWWWAAWWWWMKK......',
+  '....KWWWMAAWWWMKKK.......',
+  '....KWWAWWWWWKKKK........',
+  '...KWWMWWWMKKMMK.........',
+  '...KWWWWKKKMMMK..........',
+  '...KMWMWWWKKMK...........',
+  '....KWWWWWWKWWK..........',
+  '.....KWWWWWWKWWK.........',
+  '......KKWWWWKWWWK........',
+  '.......KKWWWKKWWK........',
+  '........KKWWWKKLK........',
+  '.........KKWWWKKWK.......',
+  '.........KKKWWWKWWK......',
+  '........KKJJJWKKJJJK.....',
+  '........KJJJJJKJJJJK.....',
+  '........KKKKKKKKKKKK.....',
+];
+const POSES = ['buffBiceps', 'buffLats', 'buffChest'];
+
+// 별똥별: 뾰족한 다섯 꼭지 별 (노란 몸, 오른쪽 아래로 주황 그늘, 아래쪽 꼭지 끝은 붉은 주황, 반짝이는 점 둘)
+// 도트 그림을 통째로 돌리면 칸이 어긋나 모양이 틀어지므로, 각도마다 별 모양을 새로 찍은 그림을 미리 만들어 둠.
+// 별은 72°마다 같은 모양이라 0~72° 를 STAR_FRAMES 장으로 나눔. 그림자는 돌지 않고 늘 오른쪽 아래.
+const STAR_FRAMES = 12;
+const STAR_STEP = (Math.PI * 2) / 5;
+function makeStar(a) {
+  const G = 17, C = G / 2, R = 6.9, r = R * 0.56; // 통통한 별
+  const pts = [];
+  for (let k = 0; k < 10; k++) {
+    const ang = a - Math.PI / 2 + (k * Math.PI) / 5, rad = k % 2 ? r : R;
+    pts.push([Math.cos(ang) * rad, Math.sin(ang) * rad]);
+  }
+  const inside = (X, Y) => {
+    let c = false;
+    for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
+      const [xi, yi] = pts[i], [xj, yj] = pts[j];
+      if ((yi > Y) !== (yj > Y) && X < ((xj - xi) * (Y - yi)) / (yj - yi) + xi) c = !c;
+    }
+    return c;
+  };
+  const g = Array.from({ length: G }, () => Array(G).fill('.'));
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+    const X = x + 0.5 - C, Y = y + 0.5 - C; // 가운데 칸이 정중앙 → 좌우 대칭
+    // 칸을 4x4 로 나눠 별이 40% 이상 덮으면 칠함 (꼭지 끝이 살짝 뭉툭해져 귀여운 모양)
+    let cover = 0;
+    for (let sy = 0; sy < 4; sy++) for (let sx = 0; sx < 4; sx++) if (inside(x + (sx + 0.5) / 4 - C, y + (sy + 0.5) / 4 - C)) cover++;
+    if (cover >= 7) g[y][x] = 'Q';
+  }
+  // 색: 아래쪽 가장자리는 주황, 왼쪽 위 가장자리는 밝은 노랑 (빛은 늘 왼쪽 위에서)
+  const on = (x, y) => g[y]?.[x] && g[y][x] !== '.';
+  const shade = g.map((row) => row.slice());
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+    if (!on(x, y)) continue;
+    if (!on(x, y + 1) || (!on(x, y + 2) && y + 0.5 - C > R * 0.35)) shade[y][x] = 'J';
+    else if (!on(x, y - 1) || !on(x - 1, y)) shade[y][x] = 'Y';
+  }
+  for (let y = 0; y < G; y++) g[y] = shade[y];
+  // 가운데 반짝이는 + (빛 반사라 별이 돌아도 똑바로)
+  const m = Math.floor(C);
+  for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) g[m + dy][m + dx] = 'W';
+  // 테두리
+  const out = g.map((row) => row.slice());
+  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
+    if (g[y][x] !== '.') continue;
+    if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([dx, dy]) => g[y + dy]?.[x + dx] && g[y + dy][x + dx] !== '.')) out[y][x] = 'K';
+  }
+  return out.map((row) => row.join(''));
+}
+for (let i = 0; i < STAR_FRAMES; i++) SPRITES['star' + i] = makeStar((i * STAR_STEP) / STAR_FRAMES);
+const starFrame = (spin) => 'star' + (Math.floor(((((spin % STAR_STEP) + STAR_STEP) % STAR_STEP) / STAR_STEP) * STAR_FRAMES) % STAR_FRAMES);
+
+// 발밑 불꽃 (참고 그림을 칸 단위로 옮긴 뒤 위아래를 뒤집음: 위가 넓은 밑동, 아래가 뾰족한 끝)
+//  X 붉은 주황, H 주황, Z 노랑, V 연노랑(가장 뜨거운 속)
+Object.assign(PAL, { X: '#fc3c0c', H: '#fc9c0c', Z: '#fce43c', V: '#fcf49c' });
+SPRITES.footFlame = [
+  '........X.....',
+  '.......XX.....',
+  '......XXX.....',
+  '.....XXXX.....',
+  '.....XXHX.....',
+  '....XXHHXX....',
+  '...XXXHHXX....',
+  '..XHXXHHXXX...',
+  '..XHHXHZXXXX..',
+  '.XXZHHHZHXXX..',
+  '.XHZHHZZHHXXX.',
+  'XXHZZZZZZHHXXX',
+  'XXHZZZZZVZHHXX',
+  'XXHHZVZZVZHHXX',
+  '.XXHHVVVVZHHX.',
+  '.XXXHZVVZHHXX.',
+  '..XXHZVVHHXX..',
+  '...XXZVVZXX...',
+  '....XZVVVX....',
+].reverse();
+SPRITES.footFlameM = SPRITES.footFlame.map((r) => [...r].reverse().join('')); // 좌우 뒤집은 것 (일렁임용)
 
 // 찹쌀떡
 SPRITES.cake = [
@@ -94,6 +352,32 @@ function drawSpriteScaled(ctx, name, x, y, w, h, swap) {
   drawSprite(sc, name, 0, 0, 1, swap);
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(spriteCanvas, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+}
+
+// 회전해서 그릴 때: 칸마다 fillRect 를 돌리면 도트 사이가 벌어져 보이므로, 한 장으로 그린 뒤 통째로 돌림
+function drawSpriteRotated(ctx, name, cx, cy, scale, angle) {
+  const rows = SPRITES[name];
+  const w = rows[0].length * scale, h = rows.length * scale;
+  ctx.save();
+  ctx.translate(Math.round(cx), Math.round(cy));
+  ctx.rotate(angle);
+  drawSpriteScaled(ctx, name, -w / 2, -h / 2, w, h);
+  ctx.restore();
+}
+
+// 기울여 그릴 때: 회전 대신 줄마다 몇 칸씩 밀어서 도트가 깨지지 않게 함 (lean: -1 ~ 1, 위쪽일수록 더 밀림)
+function drawSpriteLean(ctx, name, x, y, scale, lean) {
+  const rows = SPRITES[name];
+  const n = rows.length;
+  for (let r = 0; r < n; r++) {
+    const dx = Math.round((lean * 2 * (n - 1 - r)) / (n - 1)) * scale;
+    for (let c = 0; c < rows[r].length; c++) {
+      const ch = rows[r][c];
+      if (ch === '.') continue;
+      ctx.fillStyle = PAL[ch];
+      ctx.fillRect(Math.round(x) + dx + c * scale, Math.round(y) + r * scale, scale, scale);
+    }
+  }
 }
 
 // ---------- 하늘 색 (고도에 따라 낮 하늘 → 노을 → 밤 → 우주 → 우주 끝) ----------
@@ -133,10 +417,10 @@ export function createDodge(canvas, { onScore, onGameOver }) {
       time: 0, bonus: 0, score: 0,
       alt: 0, climb: 0,                 // 고도, 올라가는 빠르기
       meteors: [], warns: [], cakes: [], fx: [], bg: [], lines: [],
-      spawn: 1.2, cakeT: 6, bgT: 0,
+      spawn: 1.2, cakeT: 2, bgT: 0,
       state: 'play', deadT: 0,          // play | dead | over
-      wow: 0, happy: 0, shake: 0,
-      cakeCount: 0, fever: 0, grow: 0,
+      wow: 0, happy: 0, sad: 0, shake: 0,
+      cakeCount: 0, fever: 0, grow: 0, pose: POSES[0],
       cakesGot: 0, nears: 0, smashed: 0, bulks: 0,
       moonDone: false,
     };
@@ -176,16 +460,24 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     }
   }
 
+  // 근육 토끼 한 칸 크기 (커지는 중에는 1 → 2 로 늘어남)
+  const buffUnit = () => 1 + (BUFF_SC - 1) * s.grow;
+  const buffSize = () => {
+    const rows = SPRITES[s.pose], u = buffUnit();
+    return { w: rows[0].length * u, h: rows.length * u, u };
+  };
+
   // 토끼 크기 (벌크업 중에는 커짐)
   const bodyBox = () => {
     if (s.fever > 0) {
-      const w = 18 * (SC + (BUFF_SC - SC) * s.grow);
-      return { x: s.x - w / 2 + 2, y: FEET - w + 2, w: w - 4, h: w - 2 };
+      const { w, h, u } = buffSize();
+      const body = h - 8 * u; // 귀는 빼고
+      return { x: s.x - w / 2 + 3 * u, y: FEET - body, w: w - 6 * u, h: body };
     }
     return { x: s.x - 9, y: FEET - 21, w: 18, h: 21 }; // 귀는 빼고 머리부터 발까지
   };
 
-  // ---------- 별똥별: 먼저 위쪽에 느낌표로 알려 준 뒤 떨어짐 ----------
+  // ---------- 별똥별: 화면 위에서 바로 떨어짐 ----------
   function spawnMeteor(lv) {
     const big = s.time > 15 && Math.random() < 0.12 + lv * 0.15;
     const size = big ? 3 : 2;
@@ -196,11 +488,15 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     // 가끔은 토끼 쪽을 노리고 떨어짐 (갈수록 자주)
     if (Math.random() < 0.2 + lv * 0.3) x = s.x + rand(-24, 24) - vx * ((FEET - 14 - y) / vy);
     x = clamp(x, 8, W - 8);
-    s.warns.push({ t: 0.55 - lv * 0.2, m: { x, y, vx, vy, size, r: size * 3 } });
+    // spin: 지금 각도, vr: 빙글빙글 도는 빠르기(방향은 무작위)
+    const vr = rand(3, 6) * (Math.random() < 0.5 ? -1 : 1);
+    s.meteors.push({ x, y, vx, vy, size, r: size * 3, spin: rand(0, Math.PI * 2), vr }); // 예고 없이 바로 떨어짐
   }
 
   function startFever() {
     s.fever = FEVER_TIME;
+    s.pose = POSES[Math.floor(Math.random() * POSES.length)];
+    s.sad = 0;
     s.cakeCount = 0;
     s.bulks++;
     s.shake = 0.3;
@@ -234,6 +530,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     s.shake = Math.max(0, s.shake - dt);
     s.wow = Math.max(0, s.wow - dt);
     s.happy = Math.max(0, s.happy - dt);
+    s.sad = Math.max(0, s.sad - dt);
     const lv = Math.min(s.time / 60, 1); // 1분에 걸쳐 점점 어려워짐
 
     // 올라가기
@@ -271,34 +568,42 @@ export function createDodge(canvas, { onScore, onGameOver }) {
       s.dir = inputDir();
       const maxV = s.fever > 0 ? 160 : MAX_V;
       s.vx += (s.dir * maxV - s.vx) * Math.min(1, dt * 14);
-      const half = s.fever > 0 ? 9 * (SC + (BUFF_SC - SC) * s.grow) : RW / 2;
+      const half = s.fever > 0 ? buffSize().w / 2 - buffUnit() : RW / 2;
       s.x = clamp(s.x + s.vx * dt, half + 2, W - half - 2);
 
       // 벌크업 시간
       if (s.fever > 0) {
         s.fever -= dt;
         s.grow = Math.min(1, s.grow + dt / 0.3);
+        // 불꽃 눈에서 피어오르는 불티
+        if (Math.random() < dt * 18) {
+          const { w, h, u } = buffSize();
+          const [ex, top] = BUFF_EYES[s.pose][Math.random() < 0.5 ? 0 : 1];
+          s.fx.push({
+            type: 'spark', x: s.x - w / 2 + ex * u + rand(-3, 3), y: FEET - h + top * u - 4,
+            vx: rand(-20, 20), vy: -rand(40, 80), g: 40, t: rand(0.25, 0.45), color: Math.random() < 0.5 ? PAL.J : PAL.Q,
+          });
+        }
         if (s.fever < 0.3) s.grow = Math.max(0, s.fever / 0.3);
-        if (s.fever <= 0) { s.fever = 0; s.grow = 0; }
+        if (s.fever <= 0) { s.fever = 0; s.grow = 0; s.sad = SAD_TIME; }
       }
 
-      // 별똥별 예고 → 떨어짐 (벌크업 중에는 쳐낼 거리가 많게 더 자주)
+      // 별똥별 떨어뜨리기 (벌크업 중에는 쳐낼 거리가 많게 더 자주)
       s.spawn -= dt;
       if (s.spawn <= 0) {
         s.spawn = (rand(0.55, 0.75) - lv * 0.4) * (s.fever > 0 ? 0.5 : 1);
         spawnMeteor(lv);
       }
-      // 떡: 드물게 (벌크업 중에는 안 나옴)
-      if (s.fever <= 0) {
-        s.cakeT -= dt;
-        if (s.cakeT <= 0) {
-          s.cakeT = rand(7, 10);
-          s.cakes.push({ x: rand(14, W - 14), y: -16, vy: 60, ph: rand(0, 6) });
-        }
+      // 떡 (벌크업 중에도 떨어짐 — 벌크업 중에 5개를 또 모으면 벌크업 시간이 처음부터 다시)
+      s.cakeT -= dt;
+      if (s.cakeT <= 0) {
+        s.cakeT = rand(7, 10) / 3; // 처음보다 3배 자주
+        // 떡이 떨어질 자리 위쪽에 떡 모양을 먼저 깜빡여 알려 줌
+        s.warns.push({ t: 1.0, c: { x: rand(14, W - 14), y: -16, vy: 60, ph: rand(0, 6) } });
       }
     }
 
-    for (const w of s.warns) { w.t -= dt; if (w.t <= 0) s.meteors.push(w.m); }
+    for (const w of s.warns) { w.t -= dt; if (w.t <= 0) s.cakes.push(w.c); }
     s.warns = s.warns.filter((w) => w.t > 0);
 
     const box = bodyBox();
@@ -310,7 +615,8 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     for (const m of s.meteors) {
       m.x += m.vx * dt;
       m.y += m.vy * dt;
-      if (m.smashed) { m.vy += 300 * dt; m.spin += dt * 20; continue; }
+      m.spin += dt * m.vr; // 떨어지면서 빙글빙글
+      if (m.smashed) { m.vy += 300 * dt; continue; }
       if (Math.random() < 0.6) s.fx.push({ type: 'spark', x: m.x + rand(-2, 2), y: m.y - m.r + rand(-2, 2), vx: -m.vx * 0.3, vy: -m.vy * 0.15, g: 0, t: 0.3, color: Math.random() < 0.5 ? PAL.Y : PAL.O });
       if (s.state !== 'play') continue;
       if (hits(m)) {
@@ -330,10 +636,17 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     }
     s.meteors = s.meteors.filter((m) => !m.gone && m.y < H + 30 && m.y > -200 && m.x > -60 && m.x < W + 60);
 
-    // 떡 먹기
+    // 떡 먹기 (벌크업 중에는 커진 몸 전체로 먹음 — 별똥별 쳐내는 판정과 같은 크기)
+    const eats = (c) => {
+      if (s.fever > 0) {
+        const b = bodyBox();
+        return c.x + 8 > b.x && c.x - 8 < b.x + b.w && c.y + 6 > b.y && c.y - 6 < b.y + b.h;
+      }
+      return Math.abs(c.x - s.x) < 15 && c.y > FEET - 36 && c.y < FEET + 4;
+    };
     for (const c of s.cakes) {
       c.y += c.vy * dt;
-      if (s.state === 'play' && Math.abs(c.x - s.x) < 15 && c.y > FEET - 36 && c.y < FEET + 4) {
+      if (s.state === 'play' && eats(c)) {
         c.got = true;
         s.cakesGot++;
         s.cakeCount++;
@@ -356,7 +669,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
   // 근육 토끼가 별똥별을 쳐냄
   function smash(m) {
     m.smashed = true;
-    m.spin = 0;
+    m.vr = (m.x >= s.x ? 1 : -1) * 20; // 쳐내면 훨씬 빠르게 돌며 날아감
     m.vx = (m.x >= s.x ? 1 : -1) * rand(160, 260);
     m.vy = -rand(220, 320);
     s.smashed++;
@@ -381,7 +694,14 @@ export function createDodge(canvas, { onScore, onGameOver }) {
   function finish() {
     s.state = 'over';
     onGameOver(s.score, {
-      detail: `버틴 시간 ${Math.floor(s.time)}초\n최고 고도 ${Math.floor(s.alt).toLocaleString('ko-KR')}m\n떡 ${s.cakesGot}개 · 벌크업 ${s.bulks}번\n쳐낸 별똥별 ${s.smashed}개\n아슬아슬 ${s.nears}번`,
+      rows: [
+        ['버틴 시간', `${Math.floor(s.time)}초`],
+        ['최고 고도', `${Math.floor(s.alt).toLocaleString('ko-KR')}m`],
+        ['먹은 떡', `${s.cakesGot}개`],
+        ['벌크업', `${s.bulks}번`],
+        ['쳐낸 별똥별', `${s.smashed}개`],
+        ['아슬아슬', `${s.nears}번`],
+      ],
     });
   }
 
@@ -446,39 +766,36 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     }
   }
 
-  // 별똥별 예고: 떨어질 자리 위쪽에 빨간 느낌표가 깜빡임
+  // 떡 예고: 떨어질 자리 위쪽에 떡 모양이 깜빡이고, 아래로 작은 화살표
   function drawWarns() {
     for (const w of s.warns) {
-      if (Math.floor(w.t * 12) % 2) continue;
-      const x = Math.round(w.m.x);
-      ctx.fillStyle = PAL.K; ctx.fillRect(x - 3, 21, 7, 13);
-      ctx.fillStyle = '#ff3b5c';
-      ctx.fillRect(x - 2, 22, 5, 11);
-      ctx.fillStyle = PAL.W;
-      ctx.fillRect(x - 0, 23, 1, 6); ctx.fillRect(x, 31, 1, 1);
+      if (Math.floor(w.t * 10) % 2) continue;
+      const x = Math.round(w.c.x);
+      drawSprite(ctx, 'cake', x - 8, 20, SC);
+      ctx.fillStyle = PAL.Y;
+      ctx.fillRect(x - 2, 35, 5, 1); ctx.fillRect(x - 1, 36, 3, 1); ctx.fillRect(x, 37, 1, 1);
     }
   }
 
   function drawMeteor(m) {
-    if (m.smashed) {
-      // 쳐낸 별똥별은 빙글빙글 날아감
-      ctx.save();
-      ctx.translate(Math.round(m.x), Math.round(m.y));
-      ctx.rotate(m.spin);
-      drawSprite(ctx, 'meteor', -4 * m.size, -4 * m.size, m.size);
-      ctx.restore();
-      return;
+    // 별 그림 배율: 작은 별 1배(13px), 큰 별 2배(26px)
+    const sc = m.size - 1;
+    if (!m.smashed) {
+      // 반짝이는 꼬리 (점점 가늘고 옅어짐)
+      const len = Math.hypot(m.vx, m.vy);
+      const ux = m.vx / len, uy = m.vy / len;
+      const tail = [PAL.W, PAL.Y, PAL.Y, PAL.Y, PAL.O];
+      tail.forEach((c, i) => {
+        const d = (i + 1) * m.size * 2.4 + 6 * sc;
+        const w = Math.max(1, Math.round(m.size * 1.5 - i * 0.5));
+        ctx.globalAlpha = 1 - i * 0.15;
+        ctx.fillStyle = c;
+        ctx.fillRect(Math.round(m.x - ux * d - w / 2), Math.round(m.y - uy * d - w / 2), w, w);
+      });
+      ctx.globalAlpha = 1;
     }
-    const len = Math.hypot(m.vx, m.vy);
-    const ux = m.vx / len, uy = m.vy / len;
-    const tail = [PAL.Y, PAL.Y, PAL.O, PAL.O, PAL.R, PAL.R];
-    tail.forEach((c, i) => {
-      const d = (i + 1) * m.size * 2.2;
-      const w = Math.max(1, Math.round(m.size * 2 - i * 0.6));
-      ctx.fillStyle = c;
-      ctx.fillRect(Math.round(m.x - ux * d - w / 2), Math.round(m.y - uy * d - w / 2), w, w);
-    });
-    drawSprite(ctx, 'meteor', Math.round(m.x - 4 * m.size), Math.round(m.y - 4 * m.size), m.size);
+    // 빙글빙글 돌면서 떨어짐: 각도에 맞는 별 그림으로 바꿔 그림 (쳐낸 별은 더 빠르게 돎)
+    drawSprite(ctx, starFrame(m.spin), Math.round(m.x - 8.5 * sc), Math.round(m.y - 8.5 * sc), sc);
   }
 
   function drawCake(c) {
@@ -497,33 +814,36 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     const buff = s.fever > 0 && !(s.fever < 1.5 && Math.floor(s.time * 8) % 2);
 
     if (buff) {
-      const sz = Math.round(18 * (SC + (BUFF_SC - SC) * s.grow));
-      const x = Math.round(s.x - sz / 2), y = FEET - sz + float;
-      drawFlame(s.x, FEET + float, 1 + s.grow * 0.6);
+      const { w, h } = buffSize();
+      const bw = Math.round(w), bh = Math.round(h);
+      const x = Math.round(s.x - bw / 2), y = FEET - bh + float;
+      drawFlame(s.x, FEET + float, 1 + s.grow);
       // 불끈 기운
       if (Math.floor(s.time * 10) % 2) {
         ctx.fillStyle = PAL.Y;
-        ctx.fillRect(x - 4, y + sz * 0.4, 2, 2); ctx.fillRect(x + sz + 2, y + sz * 0.35, 2, 2);
-        ctx.fillRect(x + 2, y + 2, 2, 2); ctx.fillRect(x + sz - 4, y + 4, 2, 2);
+        ctx.fillRect(x - 4, y + bh * 0.4, 2, 2); ctx.fillRect(x + bw + 2, y + bh * 0.35, 2, 2);
+        ctx.fillRect(x + 2, y + 2, 2, 2); ctx.fillRect(x + bw - 4, y + 4, 2, 2);
       }
-      drawSpriteScaled(ctx, 'rabbitBuff', x, y, sz, sz);
+      drawSpriteScaled(ctx, s.pose, x, y, bw, bh);
+      drawEyeFire(x, y, bw / SPRITES[s.pose][0].length);
       return;
     }
 
     let name = 'rabbit';
     if (dead) name = 'rabbitDead';
+    else if (s.fever > 0 || s.sad > 0) name = 'rabbitSad'; // 벌크업이 풀리면 시무룩
     else if (s.wow > 0) name = 'rabbitWow';
     else if (s.happy > 0) name = 'rabbitHappy';
     else if (s.time % 3 < 0.12) name = 'rabbitBlink';
     const y = Math.round(FEET - RH + float + fall);
     if (!dead) drawFlame(s.x, FEET + float, 1);
-    // 움직이는 쪽으로 살짝 기울임
-    const tilt = dead ? s.deadT * 6 : clamp(s.vx / MAX_V, -1, 1) * 0.15;
-    ctx.save();
-    ctx.translate(Math.round(s.x) + jitter, y + RH / 2);
-    ctx.rotate(tilt);
-    drawSprite(ctx, name, -RW / 2, -RH / 2, SC);
-    ctx.restore();
+    if (dead) {
+      // 부딪혀 떨어질 때는 빙글빙글 (한 장으로 그려 돌림)
+      drawSpriteRotated(ctx, name, s.x + jitter, y + RH / 2, SC, s.deadT * 6);
+    } else {
+      // 움직이는 쪽으로 살짝 기울임 (회전 대신 줄을 밀어서 도트가 깨지지 않게)
+      drawSpriteLean(ctx, name, Math.round(s.x) - RW / 2, y, SC, clamp(s.vx / MAX_V, -1, 1));
+    }
     // 부딪히면 머리 위로 별이 빙글빙글
     if (dead && s.deadT < 0.4) {
       for (let i = 0; i < 3; i++) {
@@ -534,16 +854,33 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     }
   }
 
-  // 발밑 로켓 불꽃
+  // 벌크업 중: 불꽃 눈 위로 불길 끝이 날름날름 (c: 그림 한 칸의 화면 크기)
+  //  BUFF_EYES 는 그림 속 눈 불꽃의 [가운데 x, 맨 위 y] (칸)
+  function drawEyeFire(x, y, c) {
+    const u = Math.max(1, Math.round(c));
+    BUFF_EYES[s.pose].forEach(([ex, top], k) => {
+      const f = Math.floor(s.time * 14 + k * 1.5) % 3; // 3단계로 깜빡임
+      const px = Math.round(x + ex * c - u / 2), ty = Math.round(y + top * c);
+      const sway = f === 1 ? -u : f === 2 ? u : 0;
+      // 아래는 넓은 주황, 위로 갈수록 가는 노랑 → 검붉은 끝
+      ctx.fillStyle = PAL.J;
+      ctx.fillRect(px - u, ty - u, u * 3, u);
+      ctx.fillStyle = PAL.Q;
+      ctx.fillRect(px, ty - u, u, u);
+      ctx.fillStyle = PAL.J;
+      ctx.fillRect(px + sway, ty - u * 2, u, u);
+      if (f !== 0) { ctx.fillStyle = PAL.F; ctx.fillRect(px + sway * 2, ty - u * 3, u, u); }
+    });
+  }
+
+  // 발밑 로켓 불꽃: 참고 그림의 불꽃(14x19칸)을 위아래로 뒤집어 뾰족한 끝이 아래로 (잔불 없이 깔끔하게)
+  //  가운데 하나라 자세가 바뀌어도 위치가 어긋나지 않음. 좌우를 번갈아 뒤집어 일렁이게 함
+  //  y: 발끝 높이, k: 칸 크기(px) — 보통 토끼 1, 근육 토끼 2
   function drawFlame(cx, y, k) {
-    const f = Math.floor(s.time * 20) % 2;
-    const len = Math.round((5 + f * 3) * k);
-    const w = Math.round(4 * k);
-    for (const dx of [-5 * k, 5 * k]) {
-      const x = Math.round(cx + dx - w / 2);
-      ctx.fillStyle = PAL.O; ctx.fillRect(x, y, w, len);
-      ctx.fillStyle = PAL.Y; ctx.fillRect(x + 1, y, Math.max(1, w - 2), Math.round(len * 0.6));
-    }
+    const name = Math.floor(s.time * 10) % 2 ? 'footFlameM' : 'footFlame';
+    const rows = SPRITES[name];
+    const w = Math.round(rows[0].length * k), h = Math.round(rows.length * k);
+    drawSpriteScaled(ctx, name, Math.round(cx - w / 2), y + 1, w, h);
   }
 
   function drawFx() {
@@ -571,20 +908,21 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     const altText = `고도 ${Math.floor(s.alt).toLocaleString('ko-KR')}m`;
     ctx.fillStyle = PAL.K; ctx.fillText(altText, 7, 15);
     ctx.fillStyle = PAL.W; ctx.fillText(altText, 6, 14);
-    // 떡 모은 개수 (벌크업 중에는 남은 시간 막대)
+    // 떡 모은 개수 (벌크업 중에는 남은 시간 막대를 위에, 떡 개수를 그 아래에)
+    let cakeY = 7;
     if (s.fever > 0) {
       const bw = 50, gx = W - bw - 6;
       ctx.fillStyle = PAL.K; ctx.fillRect(gx - 1, 7, bw + 2, 7);
       ctx.fillStyle = '#5a2a1a'; ctx.fillRect(gx, 8, bw, 5);
       ctx.fillStyle = Math.floor(s.time * 8) % 2 ? PAL.O : PAL.Y;
       ctx.fillRect(gx, 8, Math.round(bw * (s.fever / FEVER_TIME)), 5);
-    } else {
-      for (let i = 0; i < CAKES_NEED; i++) {
-        ctx.globalAlpha = i < s.cakeCount ? 1 : 0.3;
-        drawSprite(ctx, 'cake', W - 6 - (CAKES_NEED - i) * 10, 7, 1);
-      }
-      ctx.globalAlpha = 1;
+      cakeY = 17;
     }
+    for (let i = 0; i < CAKES_NEED; i++) {
+      ctx.globalAlpha = i < s.cakeCount ? 1 : 0.3;
+      drawSprite(ctx, 'cake', W - 6 - (CAKES_NEED - i) * 10, cakeY, 1);
+    }
+    ctx.globalAlpha = 1;
     // 조작 표시 (누르면 밝아짐)
     const arrow = (x, d, on) => {
       ctx.fillStyle = on ? PAL.W : 'rgba(244,244,244,0.3)';
