@@ -83,6 +83,7 @@ const ME = shapeSprite(34, 24, (X, Y) => {
 });
 
 // 팀장님 (16칸 너비). 머리~가슴까지만 (아래는 의자 등받이에 가려짐)
+// 돌아앉으면 의자에 안 가려지므로 배·허리띠·무릎 위 손까지 거울 아래 끝까지 그림
 const BOSS_BODY = [
   '..KKNWWRRWWNKK..',
   '.KNNNWWRRWWNNNK.',
@@ -90,6 +91,12 @@ const BOSS_BODY = [
   'KNNNNNWRRWNNNNNK',
   'KNNNNNNRRNNNNNNK',
   'KNNNNNNRRNNNNNNK',
+  'KnNNNNNRRNNNNNnK',
+  'KnNNNNNKKNNNNNnK',
+  'KnNNNNNNNNNNNNnK',
+  'KnKKKKKKKKKKKKnK',
+  'KFKnnnnnnnnnnKFK',
+  'KFKnnnnnnnnnnKFK',
 ];
 const BOSS_BACK_BODY = [
   '..KKNWWWWWWNKK..',
@@ -98,6 +105,12 @@ const BOSS_BACK_BODY = [
   'KNNNNNNNNNNNNNNK',
   'KNNNNNNNNNNNNNNK',
   'KNNNNNNNNNNNNNNK',
+  'KNNNNNNNNNNNNNNK',
+  'KNNNNNNNNNNNNNNK',
+  'KNNNNNNNNNNNNNNK',
+  'KKKKKKKKKKKKKKKK',
+  'KnnnnnnnnnnnnnnK',
+  'KnnnnnnnnnnnnnnK',
 ];
 // 팀장님은 대머리: 반짝이는 민머리(W 반짝임) + 귀 옆·뒤통수 아래에만 말굽 모양으로 남은 머리카락
 // 뒷모습 (일하는 중)
@@ -155,8 +168,23 @@ function bossFront(face) {
     ...BOSS_BODY,
   ];
 }
-// 독침 맞고 기절: 뒷모습 그대로 고개를 푹 숙임 (머리가 2칸 내려가 목이 안 보이고 정수리가 더 보임)
-const BOSS_SLEEP = ['................', '................', ...BOSS_BACK.slice(0, 10), ...BOSS_BACK_BODY];
+// 독침 맞고 기절: 날 쳐다보던 그대로 고개를 살짝 떨굼 (안경은 코끝으로 흘러내리고, 눈 감고, 입 벌리고 침 주르륵)
+const BOSS_SLEEP = [
+  '................',
+  '.....KKKKKK.....',
+  '...KKFFWWFFKK...',
+  '..KFFFWFFFFFFK..',
+  '..KHFFFFFFFFHK..',
+  '..KFFFFFFFFFFK..',
+  '.KFFKKKFFKKKFFK.',
+  '..KFFFFFFFFFFK..',
+  '..KFKKKFFKKKFK..',
+  '..KFKWKKKKWKFK..',
+  '..KFFMMMMMMFFK..',
+  '..KFFFFKKFFFFK..',
+  '...KFFFKKFFBK...',
+  ...BOSS_BODY.slice(0, -1),
+];
 const BOSS = { back: BOSS_BACK, side: BOSS_SIDE, look: bossFront('look'), angry: bossFront('angry'), sleep: BOSS_SLEEP };
 // ---------- 엔딩 인물 (옆모습, 몸 부위를 모양으로 배치해 찍음) ----------
 // 부위를 순서대로 겹쳐 칠하고, 앞 부위가 뒤 부위와 닿는 곳엔 테두리(e)를, 바깥엔 검은 테두리를 두름
@@ -491,8 +519,9 @@ export function createSneak(canvas, { onScore, onGameOver }) {
       s.gauge = GAUGE_MAX * Math.max(0, s.fever) / FEVER_TIME;
       if (s.fever <= 0) {
         s.feverPhase = null; s.fever = 0; s.gauge = 0;
-        setBoss('work', rand(2, 3));
-        say('어...? 내가 졸았나?', 1.4);
+        // 깨어나서 다시 의자를 돌려 등을 돌림
+        setBoss('turnback', 0.35);
+        say('내가 잠깐 기절했었나?', 1.8);
       }
     }
   }
@@ -659,7 +688,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     }));
   });
   // 독침을 쏘는 동료: 의자에서 벌떡 일어서서 독침 대롱을 입에 대고 거울 속 팀장님 목을 겨눔
-  const DART_TARGET = { x: BOSS_X - 1, y: BOSS_TOP + 21 };   // 기절할 팀장님의 뒷목
+  const DART_TARGET = { x: BOSS_X + 3, y: BOSS_TOP + 25 };   // 날 쳐다보는 팀장님의 목 (거울 속 화면 기준)
   // 일어선 동료 그림의 칸 좌표 → 화면 좌표 (오른쪽 줄 동료는 좌우가 뒤집힘)
   function standPos(c, cx, cy) {
     const left = c.x - 11.5 * c.sc, top = c.feet - 30 * c.sc;
@@ -792,7 +821,8 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     if (st === 'turn' || st === 'turnback') return BOSS.side;
     return BOSS.back;
   }
-  const facing = () => ['look', 'caught'].includes(s.boss.st); // 의자를 돌려 날 보고 있음
+  const facing = () => ['look', 'caught', 'sleep'].includes(s.boss.st); // 의자를 돌려 날 보고 있음 (기절도 날 본 채로)
+  const turning = () => ['turn', 'turnback'].includes(s.boss.st);       // 의자를 돌리는 중 (옆모습)
 
   function drawBoss() {
     const st = s.boss.st;
@@ -812,6 +842,13 @@ export function createSneak(canvas, { onScore, onGameOver }) {
   // 팀장님 의자: 등지고 있으면 등받이가 몸을 가리고, 돌아앉으면 몸 뒤에 보임
   function drawChair() {
     const c = CHAIR;
+    // 의자를 돌리는 중엔 등받이가 옆으로 돌아가 몸 뒤에 좁게 보임
+    if (turning()) {
+      const x = c.x + c.w - 8, y = c.y - 12, h = c.h + 12;
+      ctx.fillStyle = '#0d0e18'; ctx.fillRect(x - 1, y - 1, 9, h + 2);
+      ctx.fillStyle = '#3a3e4c'; ctx.fillRect(x, y, 7, h);
+      return;
+    }
     const turned = facing();
     const y = turned ? c.y - 12 : c.y;
     const h = turned ? c.h + 12 : c.h;
@@ -841,7 +878,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     ctx.fillStyle = '#5a6070'; ctx.fillRect(m.x + 3, m.y + 4, 14, 12);
     ctx.fillStyle = '#9fd3ff'; ctx.fillRect(m.x + 4, m.y + 5, 12, 10);
     ctx.fillStyle = '#b07a4f'; ctx.fillRect(m.x, m.y + 36, m.w, 4);
-    if (facing()) { drawChair(); drawBoss(); } else { drawBoss(); drawChair(); }
+    if (facing() || turning()) { drawChair(); drawBoss(); } else { drawBoss(); drawChair(); }
     ctx.restore();
     // 유리 반사광
     ctx.save();
@@ -1006,10 +1043,41 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     const shake = s.boss.st === 'caught' ? Math.round(Math.sin(s.time * 50)) : 0;
     const x = W / 2 - 34 + shake, y = H - 48 + jolt;
     drawRows(ctx, ME, x, y, 2, COL);
-    if (s.sweat > 0 && Math.floor(s.time * 6) % 2 === 0) {
-      ctx.fillStyle = '#9fd8ff';
-      ctx.fillRect(x + 48, y + 6, 2, 3); ctx.fillRect(x + 47, y + 9, 4, 2);
-      ctx.fillRect(x + 18, y + 10, 2, 3); ctx.fillRect(x + 17, y + 13, 4, 2);
+    if (s.sweat > 0) drawSweat(x, y);
+  }
+
+  // 식은땀: 뒤통수를 타고 주르륵 흘러내리는 땀방울 + 양옆으로 튀는 땀
+  function drawSweat(x, y) {
+    const a = Math.min(1, s.sweat / 0.3); // 끝날 때 서서히 사라짐
+    ctx.globalAlpha = a;
+    const cx = x + 34;
+    // 뒤통수 땀줄기 (시간차를 두고 위에서 목덜미까지 흘러내림)
+    const lanes = [[-10, 6, 0], [8, 4, 0.35], [-1, 9, 0.7], [13, 12, 0.5], [-14, 13, 0.15]];
+    for (const [dx, top, ph] of lanes) {
+      const p = (s.time * 1.1 + ph) % 1;
+      const len = Math.round(p * 16);
+      const dy = Math.round(top + len);
+      ctx.fillStyle = 'rgba(159,216,255,0.55)';               // 지나간 자리 젖은 줄
+      ctx.fillRect(cx + dx, y + top, 1, len);
+      drop(cx + dx - 2, y + dy);
+    }
+    // 관자놀이에서 양옆으로 튀는 땀
+    for (const side of [-1, 1]) {
+      const p = (s.time * 2.2 + (side > 0 ? 0.5 : 0)) % 1;
+      const fx = Math.round(cx + side * (18 + p * 8)) - 2;
+      const fy = Math.round(y + 10 - Math.sin(p * Math.PI) * 7 + p * 4);
+      drop(fx, fy);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 물방울 하나 (5x6: 위는 뾰족, 아래는 둥글게, 흰 반짝임)
+  function drop(x, y) {
+    const D = ['..o..', '.oLo.', 'oLWLo', 'oLLLo', 'oLLLo', '.ooo.'];
+    const c = { o: '#2f6fb0', L: '#9fd8ff', W: '#ffffff' };
+    for (let r = 0; r < D.length; r++) for (let k = 0; k < 5; k++) {
+      const ch = D[r][k];
+      if (ch === '.') continue;
+      ctx.fillStyle = c[ch]; ctx.fillRect(x + k, y + r, 1, 1);
     }
   }
 
