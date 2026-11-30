@@ -328,6 +328,67 @@ SPRITES.footFlame = [
 ].reverse();
 SPRITES.footFlameM = SPRITES.footFlame.map((r) => [...r].reverse().join('')); // 좌우 뒤집은 것 (일렁임용)
 
+// 운석: 위로 불꽃 꼬리를 달고 떨어지는 울퉁불퉁한 바윗덩어리 (분화구는 두 개만 살짝)
+//  a 밝은 바위(왼쪽 위 빛), b 바위, c 그늘, d 분화구 속, r 불꽃 바깥 빨강
+Object.assign(PAL, { a: '#dcc2a6', b: '#a68e7c', c: '#76625a', d: '#4a3d39', r: '#e3201b' });
+const ROCK = [
+  '....KKKKKK....',
+  '..KKaabbbbKK..',
+  '.KaaabbbbbbbK.',
+  '.KabbbbbcccbK.',
+  'KaabbbbcddcbbK',
+  'KabbbbbbccabbK',
+  'KabbbbbbbbbbbK',
+  'KbbccbbbbbbbcK',
+  'KbcddbbbbbbccK',
+  'KbbcabbbbbcccK',
+  '.KbbbbbbbcccK.',
+  '..KccbcccccK..',
+  '....KKKKKK....',
+];
+const FLAME = [
+  '......r.......',
+  '......rr......',
+  '......rr......',
+  '.....rrr......',
+  '.....rXrr.....',
+  '.....rXXr.....',
+  '....rrXXr.....',
+  '....rXHXrr....',
+  '....rXHHXr....',
+  '...rrXHHXrr...',
+  '...rXHHHHXr...',
+  '..rrXHZZHXrr..',
+  '..rXHZZZZHXr..',
+  '.rrXHZVVZHXrr.',
+  '.rXHZVVVVZHXr.',
+  'rrXHZVVVVZHXrr',
+  'rXHZVVVVVVZHXr',
+  'rXHZVVVVVVZHXr',
+];
+// 불꽃 끝이 일렁이는 두 번째 그림
+const FLAME2 = [
+  '.......r......',
+  '.......rr.....',
+  '......rrr.....',
+  '......rXr.....',
+  '.....rXXr.....',
+  '.....rXXrr....',
+  '....rrXHXr....',
+  ...FLAME.slice(7),
+];
+const FLAME_ROWS = FLAME.length - 3; // 불꽃 아래 3줄은 바위 뒤로 겹침
+function meteorSprite(flame) {
+  const g = flame.map((r) => [...r]);
+  for (let i = 0; i < 10; i++) g.push([...'..............']);
+  ROCK.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') g[FLAME_ROWS + y][x] = ch; }));
+  return g.map((r) => r.join(''));
+}
+SPRITES.meteor0 = meteorSprite(FLAME);
+SPRITES.meteor1 = meteorSprite(FLAME2);
+SPRITES.meteorRock = ROCK;
+const ROCK_CY = FLAME_ROWS + ROCK.length / 2; // 운석 바위 가운데 (칸)
+
 // 찹쌀떡
 SPRITES.cake = [
   '..KKKK..',
@@ -363,6 +424,28 @@ function drawSpriteRotated(ctx, name, cx, cy, scale, angle) {
   ctx.rotate(angle);
   drawSpriteScaled(ctx, name, -w / 2, -h / 2, w, h);
   ctx.restore();
+}
+
+// 운석: 날아오는 방향 반대로 불꽃 꼬리가 기울어지게, 불꽃 줄만 칸 단위로 밀어서 한 장으로 그린 뒤 늘림
+//  shift: 불꽃 맨 위 줄이 옆으로 밀리는 칸 수 (+ 오른쪽)
+const meteorCanvas = document.createElement('canvas');
+function drawMeteorSprite(ctx, name, cx, cy, sc, shift) {
+  const rows = SPRITES[name];
+  const pad = 5, gw = rows[0].length + pad * 2;
+  meteorCanvas.width = gw; meteorCanvas.height = rows.length;
+  const mc = meteorCanvas.getContext('2d');
+  mc.clearRect(0, 0, gw, rows.length);
+  for (let r = 0; r < rows.length; r++) {
+    const dx = r < FLAME_ROWS + 2 ? Math.round((shift * (FLAME_ROWS + 2 - r)) / (FLAME_ROWS + 2)) : 0;
+    for (let c = 0; c < rows[r].length; c++) {
+      const ch = rows[r][c];
+      if (ch === '.') continue;
+      mc.fillStyle = PAL[ch];
+      mc.fillRect(pad + c + dx, r, 1, 1);
+    }
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(meteorCanvas, Math.round(cx - (pad + 7) * sc), Math.round(cy - ROCK_CY * sc), Math.round(gw * sc), Math.round(rows.length * sc));
 }
 
 // 기울여 그릴 때: 회전 대신 줄마다 몇 칸씩 밀어서 도트가 깨지지 않게 함 (lean: -1 ~ 1, 위쪽일수록 더 밀림)
@@ -416,7 +499,8 @@ export function createDodge(canvas, { onScore, onGameOver }) {
       x: W / 2, vx: 0, dir: 0,
       time: 0, bonus: 0, score: 0,
       alt: 0, climb: 0,                 // 고도, 올라가는 빠르기
-      meteors: [], warns: [], cakes: [], fx: [], bg: [], lines: [],
+      meteors: [], warns: [], cakes: [], items: [], fx: [], bg: [], lines: [],
+      shield: false, invuln: 0, shieldsGot: 0, shieldsUsed: 0, // 보호막 (별 아이템): 한 번 막아 줌
       spawn: 1.2, cakeT: 2, bgT: 0,
       state: 'play', deadT: 0,          // play | dead | over
       wow: 0, happy: 0, sad: 0, shake: 0,
@@ -490,7 +574,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     x = clamp(x, 8, W - 8);
     // spin: 지금 각도, vr: 빙글빙글 도는 빠르기(방향은 무작위)
     const vr = rand(3, 6) * (Math.random() < 0.5 ? -1 : 1);
-    s.meteors.push({ x, y, vx, vy, size, r: size * 3, spin: rand(0, Math.PI * 2), vr }); // 예고 없이 바로 떨어짐
+    s.meteors.push({ x, y, vx, vy, size, r: size * 3, spin: rand(0, Math.PI * 2), vr, ph: Math.floor(rand(0, 2)) }); // 예고 없이 바로 떨어짐
   }
 
   function startFever() {
@@ -531,6 +615,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     s.wow = Math.max(0, s.wow - dt);
     s.happy = Math.max(0, s.happy - dt);
     s.sad = Math.max(0, s.sad - dt);
+    s.invuln = Math.max(0, s.invuln - dt);
     const lv = Math.min(s.time / 60, 1); // 1분에 걸쳐 점점 어려워짐
 
     // 올라가기
@@ -600,6 +685,10 @@ export function createDodge(canvas, { onScore, onGameOver }) {
         s.cakeT = rand(7, 10) / 3; // 처음보다 3배 자주
         // 떡이 떨어질 자리 위쪽에 떡 모양을 먼저 깜빡여 알려 줌
         s.warns.push({ t: 1.0, c: { x: rand(14, W - 14), y: -16, vy: 60, ph: rand(0, 6) } });
+        // 보호막 별: 떡이 5번 떨어질 때 1번 꼴 (이미 보호막이 있거나 떨어지는 중이면 안 나옴)
+        if (!s.shield && !s.items.length && Math.random() < 0.2) {
+          s.items.push({ x: rand(16, W - 16), y: -30, vy: 55, spin: 0, ph: rand(0, 6) });
+        }
       }
     }
 
@@ -617,10 +706,12 @@ export function createDodge(canvas, { onScore, onGameOver }) {
       m.y += m.vy * dt;
       m.spin += dt * m.vr; // 떨어지면서 빙글빙글
       if (m.smashed) { m.vy += 300 * dt; continue; }
-      if (Math.random() < 0.6) s.fx.push({ type: 'spark', x: m.x + rand(-2, 2), y: m.y - m.r + rand(-2, 2), vx: -m.vx * 0.3, vy: -m.vy * 0.15, g: 0, t: 0.3, color: Math.random() < 0.5 ? PAL.Y : PAL.O });
+      if (Math.random() < 0.6) s.fx.push({ type: 'spark', x: m.x + rand(-3, 3), y: m.y - 20 * meteorScale(m) + rand(-2, 2), vx: -m.vx * 0.3, vy: -m.vy * 0.15, g: 0, t: 0.3, color: Math.random() < 0.5 ? PAL.Y : PAL.O });
       if (s.state !== 'play') continue;
       if (hits(m)) {
         if (s.fever > 0) { smash(m); continue; }
+        if (s.invuln > 0) continue;
+        if (s.shield) { breakShield(m); continue; }
         die(m);
         continue;
       }
@@ -660,6 +751,22 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     }
     s.cakes = s.cakes.filter((c) => !c.got && c.y < H + 20);
 
+    // 보호막 별 줍기
+    for (const it of s.items) {
+      it.y += it.vy * dt;
+      it.spin += dt * 4;
+      if (s.state === 'play' && eats(it)) {
+        it.got = true;
+        s.shield = true;
+        s.shieldsGot++;
+        s.happy = 0.6;
+        pop(it.x, FEET - 50, '보호막!', '#9fe8ff');
+        burst(it.x, it.y, 10, 80, [PAL.Y, PAL.W, '#9fe8ff']);
+        sfx.level();
+      }
+    }
+    s.items = s.items.filter((it) => !it.got && it.y < H + 20);
+
     if (s.state === 'play') {
       s.score = Math.floor(s.time * 10) + s.bonus;
       onScore(s.score);
@@ -679,6 +786,20 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     pop(m.x, m.y - 10, `퍽! +${gain}`, PAL.Y);
     burst(m.x, m.y, 8, 110, [PAL.Y, PAL.O, PAL.W]);
     sfx.punch();
+  }
+
+  // 보호막이 운석을 막고 깨짐 → 잠깐 무적
+  function breakShield(m) {
+    s.shield = false;
+    s.shieldsUsed++;
+    s.invuln = 1.2;
+    s.shake = 0.2;
+    s.wow = 0.5;
+    m.gone = true;
+    pop(s.x, FEET - 50, '보호막이 막았어요!', '#9fe8ff');
+    burst(m.x, m.y, 14, 130, ['#9fe8ff', PAL.W, PAL.Y, PAL.b]);
+    sfx.block();
+    buzz(60);
   }
 
   function die(m) {
@@ -701,6 +822,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
         ['벌크업', `${s.bulks}번`],
         ['쳐낸 별똥별', `${s.smashed}개`],
         ['아슬아슬', `${s.nears}번`],
+        ['보호막으로 막음', `${s.shieldsUsed}번`],
       ],
     });
   }
@@ -777,25 +899,54 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     }
   }
 
+  // 운석 그림 배율: 작은 운석 1배(바위 14px), 큰 운석 1.5배
+  const meteorScale = (m) => (m.size > 2 ? 1.5 : 1);
   function drawMeteor(m) {
-    // 별 그림 배율: 작은 별 1배(13px), 큰 별 2배(26px)
-    const sc = m.size - 1;
-    if (!m.smashed) {
-      // 반짝이는 꼬리 (점점 가늘고 옅어짐)
-      const len = Math.hypot(m.vx, m.vy);
-      const ux = m.vx / len, uy = m.vy / len;
-      const tail = [PAL.W, PAL.Y, PAL.Y, PAL.Y, PAL.O];
-      tail.forEach((c, i) => {
-        const d = (i + 1) * m.size * 2.4 + 6 * sc;
-        const w = Math.max(1, Math.round(m.size * 1.5 - i * 0.5));
-        ctx.globalAlpha = 1 - i * 0.15;
-        ctx.fillStyle = c;
-        ctx.fillRect(Math.round(m.x - ux * d - w / 2), Math.round(m.y - uy * d - w / 2), w, w);
-      });
-      ctx.globalAlpha = 1;
+    const sc = meteorScale(m);
+    if (m.smashed) {
+      // 쳐낸 운석은 불꽃이 꺼진 바위만 빙글빙글 날아감
+      drawSpriteRotated(ctx, 'meteorRock', m.x, m.y, sc, m.spin);
+      return;
     }
-    // 빙글빙글 돌면서 떨어짐: 각도에 맞는 별 그림으로 바꿔 그림 (쳐낸 별은 더 빠르게 돎)
-    drawSprite(ctx, starFrame(m.spin), Math.round(m.x - 8.5 * sc), Math.round(m.y - 8.5 * sc), sc);
+    // 불꽃 꼬리는 날아오는 방향 반대로 기울어짐 (오른쪽으로 오면 꼬리는 왼쪽 위로)
+    const shift = clamp(Math.round((-m.vx / m.vy) * 14), -5, 5);
+    const frame = Math.floor(s.time * 12 + m.ph) % 2 ? 'meteor1' : 'meteor0';
+    drawMeteorSprite(ctx, frame, m.x, m.y, sc, shift);
+  }
+
+  // 보호막 아이템: 빙글빙글 도는 노란 별 (반짝반짝)
+  function drawItem(it) {
+    const sway = Math.round(Math.sin(s.time * 4 + it.ph) * 3);
+    if (Math.floor(s.time * 8 + it.ph) % 2) {
+      ctx.fillStyle = PAL.W;
+      ctx.fillRect(Math.round(it.x + sway - 11), Math.round(it.y - 6), 2, 2);
+      ctx.fillRect(Math.round(it.x + sway + 10), Math.round(it.y + 4), 2, 2);
+    }
+    drawSprite(ctx, starFrame(it.spin), Math.round(it.x + sway - 8.5), Math.round(it.y - 8.5), 1);
+  }
+
+  // 토끼를 감싼 보호막 (반짝이는 둥근 막, 별이 둘레를 빙글빙글)
+  function drawShield(cx, cy, r) {
+    const pulse = Math.round(Math.sin(s.time * 6) * 1);
+    const R = r + pulse;
+    ctx.globalAlpha = 0.18;
+    pixelEllipse(ctx, Math.round(cx), Math.round(cy), R, R, '#9fe8ff');
+    ctx.globalAlpha = 0.9;
+    // 둘레 테두리 (점선처럼 칸을 찍음)
+    for (let i = 0; i < 48; i++) {
+      const a = (i / 48) * Math.PI * 2;
+      ctx.fillStyle = i % 6 === Math.floor(s.time * 12) % 6 ? PAL.W : '#7fd8ff';
+      ctx.fillRect(Math.round(cx + Math.cos(a) * R), Math.round(cy + Math.sin(a) * R), 2, 2);
+    }
+    // 둘레를 도는 작은 별 둘
+    for (let k = 0; k < 2; k++) {
+      const a = s.time * 3 + k * Math.PI;
+      const x = Math.round(cx + Math.cos(a) * R), y = Math.round(cy + Math.sin(a) * R);
+      ctx.fillStyle = PAL.Y;
+      ctx.fillRect(x - 1, y - 3, 2, 6); ctx.fillRect(x - 3, y - 1, 6, 2);
+      ctx.fillStyle = PAL.W; ctx.fillRect(x - 1, y - 1, 2, 2);
+    }
+    ctx.globalAlpha = 1;
   }
 
   function drawCake(c) {
@@ -908,6 +1059,12 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     const altText = `고도 ${Math.floor(s.alt).toLocaleString('ko-KR')}m`;
     ctx.fillStyle = PAL.K; ctx.fillText(altText, 7, 15);
     ctx.fillStyle = PAL.W; ctx.fillText(altText, 6, 14);
+    // 보호막이 있으면 고도 아래에 별 표시
+    if (s.shield) {
+      drawSpriteScaled(ctx, 'star0', 5, 19, 12, 12);
+      ctx.fillStyle = PAL.K; ctx.fillText('보호막', 20, 29);
+      ctx.fillStyle = '#9fe8ff'; ctx.fillText('보호막', 19, 28);
+    }
     // 떡 모은 개수 (벌크업 중에는 남은 시간 막대를 위에, 떡 개수를 그 아래에)
     let cakeY = 7;
     if (s.fever > 0) {
@@ -943,7 +1100,13 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     if (s.shake > 0) ctx.translate(Math.round(rand(-3, 3)), Math.round(rand(-3, 3)));
     drawSky();
     s.cakes.forEach(drawCake);
-    drawRabbit();
+    s.items.forEach(drawItem);
+    // 보호막이 깨진 직후 잠깐은 깜빡깜빡 (무적)
+    if (!(s.invuln > 0 && Math.floor(s.time * 14) % 2)) drawRabbit();
+    if (s.shield && s.state === 'play') {
+      const b = bodyBox();
+      drawShield(b.x + b.w / 2, b.y + b.h / 2 - 3, Math.round(Math.max(b.w, b.h) / 2 + 9));
+    }
     s.meteors.forEach(drawMeteor);
     drawFx();
     drawWarns();
