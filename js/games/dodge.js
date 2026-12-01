@@ -576,7 +576,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     s.shake = 0.3;
     pop(W / 2, 120, '벌크업!', PAL.O, true);
     burst(s.x, FEET - 20, 18, 140, [PAL.Y, PAL.O, PAL.W]);
-    sfx.fever();
+    sfx.powerUp();
     buzz([60, 40, 60]);
   }
 
@@ -753,7 +753,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
         s.happy = 0.6;
         pop(it.x, FEET - 50, '보호막!', '#9fe8ff');
         burst(it.x, it.y, 10, 80, [PAL.Y, PAL.W, '#9fe8ff']);
-        sfx.level();
+        sfx.barrier();
       }
     }
     s.items = s.items.filter((it) => !it.got && it.y < H + 20);
@@ -789,7 +789,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     m.gone = true;
     pop(s.x, FEET - 50, '보호막이 막았어요!', '#9fe8ff');
     burst(m.x, m.y, 14, 130, ['#9fe8ff', PAL.W, PAL.Y, PAL.b]);
-    sfx.block();
+    sfx.glass();
     buzz(60);
   }
 
@@ -806,6 +806,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
   function finish() {
     s.state = 'over';
     onGameOver(s.score, {
+      quiet: true, // 부딪힐 때 이미 엔딩 소리를 냄
       rows: [
         ['버틴 시간', `${Math.floor(s.time)}초`],
         ['최고 고도', `${Math.floor(s.alt).toLocaleString('ko-KR')}m`],
@@ -1104,7 +1105,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
   }
 
   function loop(t) {
-    const dt = Math.min((t - last) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((t - last) / 1000, 0.05)); // 첫 장면은 시각이 살짝 앞설 수 있어 음수가 되지 않게
     last = t;
     if (s.state !== 'over') update(dt);
     draw();

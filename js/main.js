@@ -5,7 +5,10 @@ import { createSneak } from './games/sneak.js';
 import { createPenguin } from './games/penguin.js';
 import { createDodge } from './games/dodge.js';
 import { initPad, resetPad } from './pad.js';
-import { createRoom, joinRoom, submitScore, loadRanking, login, GM, isTestName } from './net.js';
+import { createRoom, joinRoom, submitScore, loadRanking, loadBoard, loadAccount, loadMyPin, login, GM, isTestName } from './net.js';
+import { sfx, buzz, unlockSound, getSound, setSound, getVibe, setVibe, getSfxVol, setSfxVol } from './sfx.js';
+import { bgm } from './bgm.js';
+import { HEADLINE, UPDATES } from './updates.js';
 
 // 게임 화면 기본 크기 (세로형 휴대폰 비율)
 const W = 180;
@@ -63,24 +66,127 @@ function toast(msg, ms = 1600) {
   toast.timer = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
+// 업데이트 소식: 첫 화면 상자에 최신 한 줄, 누르면 전체 내역. 아직 안 본 소식이면 NEW 표시
+// 내역: 날짜 → [게임 이름] → - 바뀐 점 (짧게)
+function setupUpdates() {
+  const LATEST = UPDATES[0].date;
+  $('heroSub').textContent = `${LATEST.slice(5).replace('-', '/')} ${HEADLINE}`;
+  $('heroNew').classList.toggle('hidden', store.get('seenUpdate', '') === LATEST);
+  const list = $('updList');
+  list.innerHTML = '';
+  const el = (tag, cls, text) => { const e = document.createElement(tag); e.className = cls; if (text) e.textContent = text; return e; };
+  for (const u of UPDATES) {
+    const day = el('div', 'upd-day' + (u.date === LATEST ? ' fresh' : ''));
+    day.append(el('p', 'upd-date', u.date.slice(5).replace('-', '.')));
+    for (const [name, items] of u.groups) {
+      day.append(el('p', 'upd-game', `[${name}]`));
+      for (const it of items) day.append(el('p', 'upd-line', `- ${it}`));
+    }
+    list.append(day);
+  }
+  $('heroBtn').onclick = () => {
+    unlockSound(); sfx.level();
+    list.scrollTop = 0;
+    $('updModal').classList.remove('hidden');
+    store.set('seenUpdate', LATEST);
+    $('heroNew').classList.add('hidden');
+  };
+  $('updClose').onclick = () => $('updModal').classList.add('hidden');
+}
+setupUpdates();
+
 // 홈 화면 그림
+// 업데이트 소식 그림: 안경 쓴 개발자가 확성기를 들고 "업데이트 했어요!" 하고 외침 (64x32)
 function drawHero() {
   const ctx = $('heroArt').getContext('2d');
-  ctx.fillStyle = PAL.B; ctx.fillRect(0, 0, 64, 10);
-  ctx.fillStyle = PAL.E; ctx.fillRect(0, 10, 64, 22);
-  ctx.fillStyle = PAL.G; ctx.fillRect(0, 10, 64, 1);
-  ctx.fillStyle = PAL.W; ctx.fillRect(40, 3, 10, 3); ctx.fillRect(43, 2, 4, 1);
-  // 구멍 두 개와 고개 내민 두더지
-  [[16, 26, true], [46, 26, false]].forEach(([x, y, up]) => {
-    pixelEllipse(ctx, x, y, 11, 3, PAL.K);
-    if (up) {
-      ctx.save(); ctx.beginPath(); ctx.rect(0, 0, 64, y + 1); ctx.clip();
-      drawSprite(ctx, 'mole', x - 8, y - 13);
-      ctx.restore();
-    }
-    pixelEllipse(ctx, x, y, 11, 3, PAL.N, 'bottom');
+  const p = (c, x, y, w = 1, h = 1) => { ctx.fillStyle = c; ctx.fillRect(x, y, w, h); };
+  // 배경: 어두운 무대 + 사람 뒤 은은한 조명
+  p('#1a1c2c', 0, 0, 64, 32);
+  pixelEllipse(ctx, 20, 22, 12, 12, '#232a48');
+  [[4, 5], [58, 3], [60, 13], [47, 28], [61, 25], [32, 2]].forEach(([x, y]) => p('#566c86', x, y));
+  // 사람 (정면, 가슴까지)
+  const ox = 12, oy = 3;
+  const rows = [
+    '....KKKKKKKK....',
+    '...KHHHHHHHHK...',
+    '..KHHHHHHHHHHK..',
+    '..KHHHHHHHHHHK..',
+    '..KHHHHHHFHHHK..',
+    '..KHFFFFFFFFHK..',
+    '..KFKKKKKKKKKK..',
+    '..KFKWKKFKWKKK..',
+    '..KFKKKKFKKKKK..',
+    '..KFFFFFFFFFFK..',
+    '..KFFFFFFFKKKK..',
+    '...KFFFFFFFFK...',
+    '....KKFFFFKK....',
+    '.....KFFFFK.....',
+    '...KKCCTTCCKK...',
+    '..KBBKCTTCKBBK..',
+    // 아래부터 몸통 (왼쪽 두 칸은 왼팔 소매)
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+    '.KBBBBBBBBBBBBK.',
+  ];
+  // 크림색 바탕에 짙은 회색 체크무늬 셔츠 (굵은 줄이 만나는 곳은 더 진하게)
+  const plaid = (x, y) => {
+    // 월급루팡 속 개발자와 같은 셔츠: 검정 바탕, 4칸마다 회색 줄, 줄이 겹치는 곳은 하얗게
+    const vx = (x + 1) % 4 === 0, hy = (y + 2) % 4 === 0;
+    if (vx && hy) return '#d9dce3';
+    if (vx || hy) return '#6e7280';
+    return '#24252d';
+  };
+  const col = { K: PAL.K, H: '#2b2d3a', F: '#f1c9a5', W: PAL.W, C: '#24252d', T: '#f4f4f4' };
+  rows.forEach((r, y) => [...r].forEach((c, x) => {
+    if (c === '.') return;
+    if (c !== 'B') return p(col[c], ox + x, oy + y);
+    // 셔츠를 풀어 입어 가운데로 흰 티가 보임
+    if ((x === 7 || x === 8) && y >= 16) return p('#f4f4f4', ox + x, oy + y);
+    p(plaid(x, y), ox + x, oy + y);
+  }));
+  // 왼팔: 어깨에서 그대로 이어져 내려오는 가는 소매 (몸통과는 검은 선으로 구분) + 손
+  for (let y = oy + 16; y < oy + 24; y++) p(plaid(1, y - oy), ox + 1, y); // 바깥 테두리 자리까지 소매로 채움
+  p(PAL.K, ox, oy + 16, 1, 12);                                  // 팔 바깥 1픽셀 검은 테두리
+  p(PAL.K, ox + 1, oy + 15, 1, 1);                               // 어깨 모서리
+  p(PAL.K, ox + 3, oy + 18, 1, 8);                               // 팔과 몸통 사이 선 (어깨 아래부터)
+  p(PAL.K, ox + 1, oy + 24, 2, 1);                               // 소맷부리
+  p(col.F, ox + 1, oy + 25, 2, 2);                               // 손
+  p(PAL.K, ox + 1, oy + 27, 2, 1);
+  // 확성기: 입 옆에서 오른쪽으로 점점 넓어지는 빨간 나팔 + 노란 테두리
+  const cy = oy + 10, x0 = ox + 14, L = 13;
+  for (let i = 0; i <= L; i++) {
+    const h = Math.round(1 + i * 0.32);
+    p(PAL.K, x0 + i, cy - h - 1, 1, h * 2 + 3);
+  }
+  for (let i = 0; i <= L; i++) {
+    const h = Math.round(1 + i * 0.32);
+    p('#e04848', x0 + i, cy - h, 1, h * 2 + 1);
+    p('#ff9a8a', x0 + i, cy - h, 1, 1);                          // 윗면 반짝
+  }
+  const H = Math.round(1 + L * 0.32);
+  p(PAL.K, x0 + L + 1, cy - H - 2, 3, H * 2 + 5);
+  p('#ffcd75', x0 + L + 1, cy - H - 1, 2, H * 2 + 3);            // 나팔 끝 테두리
+  // 손잡이와 손, 확성기를 든 팔
+  p(PAL.K, x0 + 3, cy + 1, 3, 4); p('#5d275d', x0 + 4, cy + 2, 1, 2);   // 손잡이
+  p(PAL.K, x0 - 2, cy + 4, 5, 6);                                          // 어깨에서 나온 체크 소매
+  for (let sx = 0; sx < 3; sx++) for (let sy = 0; sy < 4; sy++) p(plaid(x0 - 1 + sx - ox, cy + 5 + sy - oy), x0 - 1 + sx, cy + 5 + sy);
+  p(PAL.K, x0 + 2, cy + 3, 5, 5); p(col.F, x0 + 3, cy + 4, 3, 3);         // 손잡이를 쥔 손
+  // 퍼져 나가는 소리 (노란 물결 세 줄)
+  [[x0 + L + 6, 4], [x0 + L + 10, 6], [x0 + L + 14, 8]].forEach(([x, h], k) => {
+    const c = k === 1 ? PAL.W : '#ffcd75';
+    p(c, x, cy - h + 1, 1, h * 2 - 1);
+    p(c, x - 1, cy - h, 1, 1); p(c, x - 1, cy + h, 1, 1);
   });
-  drawSprite(ctx, 'hammer', 24, 2);
 }
 
 function renderList() {
@@ -92,11 +198,35 @@ function renderList() {
     li.appendChild(makeIcon(g.id));
     li.insertAdjacentHTML('beforeend',
       `<span class="name">${g.name}</span>` +
-      `<span class="best">${g.ready ? `최고 ${fmt(g, getBest(g.id))}` : '준비 중'}</span>` +
+      `<span class="best${g.ready && champs().includes(g.id) ? ' champ' : ''}" data-game="${g.id}">${g.ready ? bestText(g) : '준비 중'}</span>` +
       (g.isNew ? '<span class="badge new">NEW</span>' : ''));
     li.onclick = () => (g.ready ? openGame(g) : toast('곧 추가될 게임이에요'));
     ul.appendChild(li);
   }
+  markChamps();
+}
+// 내가 1등인 게임은 '최고 N점' 양옆에 황금 트로피 (마지막으로 확인한 결과를 기억해 두었다가 바로 보여 주고, 순위를 다시 확인)
+function bestText(g) {
+  const t = `최고 ${fmt(g, getBest(g.id))}`;
+  return champs().includes(g.id) ? `🏆 ${t} 🏆` : t;
+}
+// champs = { acct: 계정 이름, ids: [내가 1등인 게임들] } (다른 계정으로 바꾸면 무시)
+const champs = () => { const c = store.get('champs', null); return c && c.acct && c.acct === store.get('acct') ? c.ids : []; };
+let champToken = 0;
+async function markChamps() {
+  const acct = store.get('acct');
+  const token = ++champToken;
+  if (!acct || isTestName(acct)) return;
+  try {
+    const games = GAMES.filter((g) => g.ready);
+    const boards = await Promise.all(games.map((g) => loadBoard(g.id)));
+    if (token !== champToken || store.get('acct') !== acct) return;
+    store.set('champs', { acct, ids: games.filter((g, i) => boards[i][0]?.key === acct).map((g) => g.id) });
+    for (const g of games) {
+      const el = document.querySelector(`#gameList .best[data-game="${g.id}"]`);
+      if (el) { el.textContent = bestText(g); el.classList.toggle('champ', champs().includes(g.id)); }
+    }
+  } catch {}
 }
 
 // 닉네임
@@ -129,6 +259,7 @@ $('nickSave').onclick = async () => {
     const legacy = store.get('best', null);
     store.set('nick', nick);
     store.set('acct', nick);
+    store.set('pin', $('nickPw').value.trim()); // 내 정보 화면에서 보여 주려고 기억
     if (legacy) {
       const b = store.get(bestKey(), {});
       for (const k in legacy) b[k] = Math.max(b[k] || 0, legacy[k]);
@@ -141,6 +272,9 @@ $('nickSave').onclick = async () => {
     // 이 기기의 최고 기록을 함께 보는 순위에 올림
     GAMES.filter((g) => g.ready).forEach((g) => sendBest(g).catch(() => {}));
     renderList();
+    // 순위·내 정보 화면을 보고 있었다면 새 계정으로 다시 그림
+    const tab = document.querySelector('.tab.active')?.dataset.tab;
+    if (tab && tab !== 'home') showTab(tab);
   } catch (e) {
     const m = e?.message || '';
     $('nickMsg').textContent = /[가-힣]/.test(m) ? m : '인터넷 연결을 확인해 주세요';
@@ -150,10 +284,189 @@ $('nickSave').onclick = async () => {
 };
 $('nickPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('nickSave').onclick(); });
 
-// 아래 메뉴
-document.querySelectorAll('.tab').forEach((b) => {
-  b.onclick = () => { if (b.dataset.tab !== 'home') toast('준비 중인 메뉴예요'); };
-});
+// ---------- 아래 메뉴: 홈 · 순위 · 내 정보 ----------
+const PANELS = { home: 'tabHome', rank: 'tabRank', me: 'tabMe' };
+function showTab(name) {
+  document.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === name));
+  for (const [k, id] of Object.entries(PANELS)) $(id).classList.toggle('hidden', k !== name);
+  if (name === 'home') renderList();
+  if (name === 'rank') renderMyRanks();
+  if (name === 'me') renderMe();
+}
+document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
+
+// 판 수 (계정마다 따로, 이 기기에 기억)
+const playsKey = () => (store.get('acct') ? `plays:${store.get('acct')}` : 'plays');
+const getPlays = () => store.get(playsKey(), {});
+function addPlay(id) { const p = getPlays(); p[id] = (p[id] || 0) + 1; store.set(playsKey(), p); }
+
+// 황금 트로피 (12x12 도트): 게임마다 1등 옆에 붙임
+const TROPHY = [
+  '.KKKKKKKKKK.',
+  'KKYYYYYYYYKK',
+  'KYKYWWYYYKYK',
+  'KYKYWYYYYKYK',
+  '.KKYYYYYYKK.',
+  '...KYYYYK...',
+  '....KYYK....',
+  '....KOOK....',
+  '...KKYYKK...',
+  '..KYYYYYYK..',
+  '..KOOOOOOK..',
+  '..KKKKKKKK..',
+];
+function makeTrophy(cls) {
+  const cv = document.createElement('canvas');
+  cv.width = 12; cv.height = 12; cv.className = cls;
+  const ctx = cv.getContext('2d');
+  const col = { K: PAL.K, Y: '#ffd23c', O: '#d99a1e', W: '#fff6c4' };
+  TROPHY.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.') { ctx.fillStyle = col[c]; ctx.fillRect(x, y, 1, 1); } }));
+  return cv;
+}
+
+// 순위 탭: 게임마다 내가 몇 등인지 (전체 참가자 수, 1등은 황금 트로피로 장식)
+let myRankToken = 0;
+async function renderMyRanks() {
+  const token = ++myRankToken;
+  const acct = store.get('acct');
+  const games = GAMES.filter((g) => g.ready);
+  const ul = $('myRankList');
+  // champ: { nick, score } (1등) / place: 오른쪽 큰 글씨 / first: 내가 1등
+  const row = (g, place, placeSub, champ, first) => {
+    const li = document.createElement('li');
+    li.className = 'my-rank pixel-box' + (first ? ' first' : '');
+    li.appendChild(makeIcon(g.id));
+    const mid = document.createElement('div'); mid.className = 'mid';
+    const nm = document.createElement('span'); nm.className = 'name'; nm.textContent = g.name;
+    const sb = document.createElement('span');
+    if (champ && typeof champ === 'object') {
+      sb.className = 'champ';
+      sb.appendChild(makeTrophy('trophy'));
+      const who = document.createElement('span'); who.className = 'champ-name'; who.textContent = champ.nick;
+      const pt = document.createElement('span'); pt.className = 'champ-pt'; pt.textContent = fmt(g, champ.score);
+      sb.append(who, pt);
+    } else { sb.className = 'sub'; sb.textContent = champ || ''; }
+    mid.append(nm, sb);
+    const pl = document.createElement('div'); pl.className = 'place';
+    if (first) pl.appendChild(makeTrophy('trophy big'));
+    const b = document.createElement('b'); b.textContent = place; if (!/등/.test(place)) b.className = 'none';
+    const ps = document.createElement('span'); ps.textContent = placeSub;
+    pl.append(b, ps);
+    li.append(mid, pl);
+    li.onclick = () => showRank(g);
+    return li;
+  };
+  ul.innerHTML = '';
+  games.forEach((g) => ul.appendChild(row(g, '…', '', `내 최고 ${fmt(g, getBest(g.id))}`)));
+  if (!acct) { $('myRankNote').textContent = '로그인하면 모두가 함께 보는 순위에서 내 등수를 볼 수 있어요'; return; }
+  $('myRankNote').textContent = isTestName(acct) ? '시험용 계정은 순위에 올라가지 않아요' : '게임을 누르면 전체 순위를 볼 수 있어요';
+  try {
+    await Promise.all(games.map((g) => sendBest(g).catch(() => {})));
+    const boards = await Promise.all(games.map((g) => loadBoard(g.id)));
+    if (token !== myRankToken) return;
+    ul.innerHTML = '';
+    games.forEach((g, i) => {
+      const list = boards[i];
+      const at = list.findIndex((r) => r.key === acct);
+      const champ = list[0] || '아직 아무도 기록이 없어요';
+      if (at < 0) ul.appendChild(row(g, '기록 없음', `참가 ${list.length}명`, champ));
+      else ul.appendChild(row(g, `${at + 1}등`, `${list.length}명 중 · ${fmt(g, list[at].score)}`, champ, at === 0));
+    });
+  } catch {
+    if (token === myRankToken) $('myRankNote').textContent = '인터넷 연결이 안 돼 순위를 불러오지 못했어요';
+  }
+}
+
+// 내 정보 탭: 아이디 · 가입일 · 판 수 · 게임별 기록 · 설정 · 로그인/로그아웃
+function drawAvatar() {
+  const ctx = $('meAvatar').getContext('2d');
+  ctx.clearRect(0, 0, 16, 16);
+  const rows = [
+    '................',
+    '.....KKKKKK.....',
+    '....KHHHHHHK....',
+    '...KHHHHHHHHK...',
+    '...KHFFFFFFHK...',
+    '...KFFKFFKFFK...',
+    '...KFFKFFKFFK...',
+    '...KPFFFFFFPK...',
+    '....KFFKKFFK....',
+    '.....KKFFKK.....',
+    '...KKBBWWBBKK...',
+    '..KBBBBWWBBBBK..',
+    '..KBBBBBBBBBBK..',
+    '..KBBBBBBBBBBK..',
+    '..KKKKKKKKKKKK..',
+    '................',
+  ];
+  const col = { K: PAL.K, H: '#2b2d3a', F: '#f1c9a5', P: PAL.P, B: PAL.B, W: PAL.W };
+  rows.forEach((r, y) => [...r].forEach((c, x) => { if (c !== '.') { ctx.fillStyle = col[c]; ctx.fillRect(x, y, 1, 1); } }));
+}
+let meToken = 0;
+async function renderMe() {
+  const token = ++meToken;
+  const acct = store.get('acct');
+  drawAvatar();
+  $('meName').textContent = acct || '로그인 전';
+  $('meKind').textContent = !acct ? '로그인하면 기록이 계정에 저장돼요' : acct === GM ? '🎮 운영자 계정' : isTestName(acct) ? '시험용 계정 (순위에 안 올라가요)' : '일반 계정';
+  $('meId').textContent = acct || '-';
+  $('meJoined').textContent = acct ? '불러오는 중…' : '-';
+  const pin = acct && store.get('pin', null);
+  $('mePin').textContent = !acct ? '-' : pin || '불러오는 중…';
+  const plays = getPlays();
+  $('mePlays').textContent = `${Object.values(plays).reduce((a, b) => a + b, 0)}판`;
+  const body = $('meGames').tBodies[0];
+  body.innerHTML = '';
+  for (const g of GAMES.filter((x) => x.ready)) {
+    const tr = body.insertRow();
+    tr.insertCell().textContent = g.name;
+    tr.insertCell().textContent = `${fmt(g, getBest(g.id))} · ${plays[g.id] || 0}판`;
+  }
+  $('optSound').checked = getSound();
+  $('optVibe').checked = getVibe();
+  $('optBgm').checked = bgm.isOn();
+  showVol('Bgm', bgm.getVol(), bgm.isOn());
+  showVol('Sfx', getSfxVol(), getSound());
+  $('meLogout').classList.toggle('hidden', !acct);
+  $('meSwitch').textContent = acct ? '다른 계정으로 로그인' : '로그인';
+  if (!acct) return;
+  try {
+    const info = await loadAccount(acct);
+    if (token !== meToken) return;
+    $('meJoined').textContent = info?.at ? new Date(info.at).toLocaleDateString('ko-KR') : '-';
+  } catch {
+    if (token === meToken) $('meJoined').textContent = '인터넷 연결 확인';
+  }
+  // 예전에 로그인해서 이 기기에 비밀번호가 없으면, 로그인 기록에서 한 번 읽어 와 기억
+  if (!pin) {
+    let p = null;
+    try { p = await loadMyPin(); } catch {}
+    if (token !== meToken) return;
+    if (p) store.set('pin', p);
+    $('mePin').textContent = p || '다시 로그인하면 보여요';
+  }
+}
+// 볼륨 막대: 0~100 으로 보여 주고, 꺼져 있으면 흐리게
+function showVol(kind, v, enabled) {
+  $(`vol${kind}`).value = Math.round(v * 100);
+  $(`vol${kind}Text`).textContent = Math.round(v * 100);
+  $(`vol${kind}`).closest('.slider').classList.toggle('off', !enabled);
+}
+$('optBgm').onchange = (e) => { unlockSound(); bgm.setOn(e.target.checked); showVol('Bgm', bgm.getVol(), e.target.checked); };
+$('volBgm').oninput = (e) => { const v = e.target.value / 100; bgm.setVol(v); $('volBgmText').textContent = e.target.value; };
+$('volSfx').oninput = (e) => { const v = e.target.value / 100; setSfxVol(v); $('volSfxText').textContent = e.target.value; };
+$('volSfx').onchange = () => { unlockSound(); sfx.level(); }; // 손을 떼면 바뀐 크기로 한 번 들려줌
+$('optSound').onchange = (e) => { setSound(e.target.checked); unlockSound(); showVol('Sfx', getSfxVol(), e.target.checked); if (e.target.checked) sfx.level(); };
+$('optVibe').onchange = (e) => { setVibe(e.target.checked); if (e.target.checked) buzz(40); };
+$('meSwitch').onclick = askNick;
+$('meLogout').onclick = () => {
+  if (!confirm('로그아웃할까요? 이 기기의 기록은 계정에 그대로 남아 있어요.')) return;
+  try { localStorage.removeItem('acct'); localStorage.removeItem('nick'); localStorage.removeItem('pin'); } catch {}
+  refreshNick();
+  showTab('home');
+  toast('로그아웃했어요');
+  askNick();
+};
 
 // 게임 화면
 let current = null;
@@ -265,6 +578,7 @@ async function showRank(g, highlightAt) {
 $('rankClose').onclick = () => $('rankModal').classList.add('hidden');
 
 function openGame(g) {
+  bgm.play(g.id); // 게임마다 다른 배경음
   $('home').classList.remove('active');
   $('play').classList.add('active');
   $('playTitle').textContent = g.name;
@@ -284,9 +598,11 @@ function openGame(g) {
     // meta.title: 게임이 정한 제목 (예: 격투의 '승리!', '패배'), meta.detail: 결과 창에 덧붙일 글
     // meta.rows: 결과 내역 표 [[항목, 값], ...]
     onGameOver: (s, meta = {}) => {
+      addPlay(g.id);
       const best = getBest(g.id);
       const isBest = s > best;
       if (isBest) setBest(g.id, s);
+      if (!meta.quiet) sfx.gameOver(meta.title === '승리!'); // 게임 끝 소리 (격투 승리만 밝게). quiet: 게임이 이미 끝 소리를 냄
       const at = addRecord(g.id, s);
       if (isBest) sendBest(g).catch(() => {}); // 최고 기록이면 함께 보는 순위에 올림
       showOverlay(meta.title || (isBest ? '최고 기록!' : '게임 끝'),
@@ -299,8 +615,58 @@ function openGame(g) {
   showOverlay(g.name, g.help, g.pvp ? 'CPU와 대전' : '시작', () => current.start(), subs);
 }
 
+// ---------- 일시정지 (모든 게임 공통) ----------
+// 게임들은 모두 requestAnimationFrame 으로 한 장면씩 그리므로, 멈춘 동안에는 다음 장면 예약을
+// 잠시 모아 두었다가 계속할 때 다시 걸어 줌. 게임은 한 장면 시간을 최대 0.05초로 자르므로
+// 멈췄던 시간만큼 한꺼번에 흘러가지 않음
+let paused = false;
+const pendingFrames = new Map();
+let fakeFrameId = 0;
+const rawRaf = window.requestAnimationFrame.bind(window);
+const rawCancel = window.cancelAnimationFrame.bind(window);
+window.requestAnimationFrame = (cb) => {
+  if (!paused) return rawRaf(cb);
+  const id = --fakeFrameId;
+  pendingFrames.set(id, cb);
+  return id;
+};
+window.cancelAnimationFrame = (id) => (id < 0 ? pendingFrames.delete(id) : rawCancel(id));
+
+// 지금 멈출 수 있나: 게임 화면에서 진행 중 (안내창이 떠 있지 않음) · 온라인 대전은 상대가 있어서 안 됨
+const canPause = () => current && !room && !paused && $('play').classList.contains('active') && $('overlay').classList.contains('hidden');
+function clearPause() { paused = false; pendingFrames.clear(); }
+function pauseGame() {
+  if (!canPause()) return;
+  paused = true;
+  bgm.stop();
+  showOverlay('일시정지', '잠깐 쉬어 가요', '계속하기', resumeGame, [
+    { label: '처음부터', onClick: () => { clearPause(); bgm.wake(); current.start(); } },
+    exitSub,
+  ]);
+}
+function resumeGame() {
+  paused = false;
+  bgm.wake();
+  const cbs = [...pendingFrames.values()];
+  pendingFrames.clear();
+  cbs.forEach((cb) => rawRaf(cb));
+}
+$('pauseBtn').onclick = () => {
+  if (room) return toast('친구와 대전 중에는 멈출 수 없어요');
+  pauseGame();
+};
+// 다른 앱으로 넘어가거나 화면이 꺼지면 자동으로 멈춤 (배경음도 끔, 돌아오면 홈 화면에선 다시 틂)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pauseGame(); bgm.stop(); } else if (!paused) bgm.wake();
+});
+// 휴대폰은 화면을 한 번 눌러야 소리를 낼 수 있어서, 처음 누를 때 소리를 켜고 배경음을 시작
+['pointerdown', 'keydown'].forEach((ev) => document.addEventListener(ev, () => { unlockSound(); if (!paused) bgm.wake(); }, { capture: true }));
+window.addEventListener('keydown', (e) => { if (e.key === 'Escape' || e.key === 'p' || e.key === 'P') pauseGame(); });
+
 $('backBtn').onclick = () => {
+  clearPause();
   leaveRoom();
+  bgm.play('home');
   current?.stop();
   current = null;
   $('overlay').classList.add('hidden');
@@ -397,6 +763,7 @@ function startPvp(g, r, names) {
     onScore: () => {},
     onGameOver: (_, meta) => {
       if (room !== r) return;
+      sfx.gameOver(meta.title === '승리!');
       showOverlay(meta.title, `${names[0]} vs ${names[1]}`, '다시 하기', () => {
         // 둘 다 '다시 하기'를 누르면 새 경기
         r.ready(r.round + 1);
@@ -453,6 +820,7 @@ function startPvp(g, r, names) {
 
 // 시작
 initPad();
+bgm.play('home'); // 화면을 처음 누르는 순간부터 메인 화면 배경음
 drawHero();
 renderList();
 refreshNick();

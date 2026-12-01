@@ -17,16 +17,63 @@
         <button id="nickBtn" class="chip">플레이어</button>
       </header>
 
-      <div class="hero pixel-box">
-        <canvas id="heroArt" width="64" height="32"></canvas>
-        <div>
-          <p class="hero-title">오늘도 한 판!</p>
-          <p class="hero-sub">친구들과 최고 점수를 겨뤄 보세요</p>
-        </div>
+      <!-- 홈 탭 -->
+      <div id="tabHome" class="tab-panel">
+        <button id="heroBtn" class="hero pixel-box">
+          <canvas id="heroArt" width="64" height="32"></canvas>
+          <div>
+            <p class="hero-title">업데이트 소식</p>
+            <p id="heroSub" class="hero-sub"></p>
+            <p class="hero-more">눌러서 자세히 보기 ▶</p>
+          </div>
+          <span id="heroNew" class="hero-new hidden">NEW</span>
+        </button>
+
+        <h2 class="section-title">▶ 게임 고르기</h2>
+        <ul id="gameList" class="game-grid"></ul>
       </div>
 
-      <h2 class="section-title">▶ 게임 고르기</h2>
-      <ul id="gameList" class="game-grid"></ul>
+      <!-- 순위 탭: 게임별 내 등수 -->
+      <div id="tabRank" class="tab-panel hidden">
+        <h2 class="section-title">▶ 게임별 내 순위</h2>
+        <p id="myRankNote" class="panel-note"></p>
+        <ul id="myRankList" class="my-rank-list"></ul>
+      </div>
+
+      <!-- 내 정보 탭 -->
+      <div id="tabMe" class="tab-panel hidden">
+        <h2 class="section-title">▶ 내 정보</h2>
+        <div class="pixel-box profile">
+          <canvas id="meAvatar" width="16" height="16"></canvas>
+          <div class="profile-text">
+            <p id="meName" class="profile-name">-</p>
+            <p id="meKind" class="profile-kind"></p>
+          </div>
+        </div>
+        <table class="info-table pixel-box">
+          <tbody>
+            <tr><td>아이디</td><td id="meId">-</td></tr>
+            <tr><td>비밀번호</td><td id="mePin">-</td></tr>
+            <tr><td>가입한 날</td><td id="meJoined">-</td></tr>
+            <tr><td>총 플레이</td><td id="mePlays">0판</td></tr>
+          </tbody>
+        </table>
+        <h3 class="sub-title">게임별 내 기록</h3>
+        <table id="meGames" class="info-table pixel-box"><tbody></tbody></table>
+        <h3 class="sub-title">설정</h3>
+        <div class="pixel-box settings">
+          <label class="toggle"><span>배경음</span><input id="optBgm" type="checkbox" /></label>
+          <label class="slider"><span>배경음 볼륨</span><input id="volBgm" type="range" min="0" max="100" step="5" /><b id="volBgmText">60</b></label>
+          <label class="toggle"><span>효과음</span><input id="optSound" type="checkbox" /></label>
+          <label class="slider"><span>효과음 볼륨</span><input id="volSfx" type="range" min="0" max="100" step="5" /><b id="volSfxText">80</b></label>
+          <label class="toggle"><span>진동</span><input id="optVibe" type="checkbox" /></label>
+        </div>
+        <p class="panel-note">비밀번호는 다른 휴대폰에서 같은 아이디로 로그인할 때 필요해요.<br />잊어버리면 개발자에게 문의하세요.</p>
+        <div class="me-buttons">
+          <button id="meSwitch" class="btn btn-sub">다른 계정으로 로그인</button>
+          <button id="meLogout" class="btn btn-sub">로그아웃</button>
+        </div>
+      </div>
 
       <nav class="tabbar">
         <button class="tab active" data-tab="home">🏠<span>홈</span></button>
@@ -41,6 +88,7 @@
         <button id="backBtn" class="chip">◀ 나가기</button>
         <span id="playTitle"></span>
         <span id="playScore" class="score">0</span>
+        <button id="pauseBtn" class="chip pause-btn" aria-label="일시정지"><i></i><i></i></button>
       </header>
       <!-- 게임기 본체: 위쪽 화면 + 아래쪽 조작부 (조작부는 필요한 게임에서만 보임) -->
       <div id="console" class="console">
@@ -121,6 +169,15 @@
         <button id="nickSave" class="btn">확인</button>
         <button id="nickClose" class="btn btn-sub hidden">닫기</button>
         <button id="nickFind" class="link-btn">비밀번호 찾기</button>
+      </div>
+    </div>
+
+    <!-- 업데이트 소식 -->
+    <div id="updModal" class="overlay hidden">
+      <div class="pixel-box overlay-box upd-box">
+        <p class="ov-title">업데이트 소식</p>
+        <div id="updList" class="upd-list"></div>
+        <button id="updClose" class="btn">닫기</button>
       </div>
     </div>
 

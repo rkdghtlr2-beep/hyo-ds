@@ -9,6 +9,7 @@
 //  - 들키면 인사평가 -1점 (총 5점 = 목숨 5개), 0점이 되면 해고 엔딩
 //  - 게임 화면으로 돌아올 때마다 모니터 속 게임이 바뀜 (별똥별 · 두더지 · 펭귄 · 격투)
 import { sfx, buzz, unlockSound } from '../sfx.js';
+import { bgm } from '../bgm.js';
 
 const W = 180;
 const H = 320;
@@ -86,30 +87,34 @@ const ME = shapeSprite(34, 24, (X, Y) => {
 
 // 팀장님 (16칸 너비). 머리~가슴까지만 (아래는 의자 등받이에 가려짐)
 // 돌아앉으면 의자에 안 가려지므로 양복 상체를 거울 아래 끝 너머까지 이어 그림 (넥타이는 끝까지)
-const SUIT = 'KnNNNNNNNNNNNNnK';
+// 양팔: 어깨 아래로 몸통 양옆(1~2칸 · 13~14칸)이 팔. 몸통보다 한 톤 어두운 색(n)에 3칸 · 12칸의 검은 선이 경계.
+// 팔꿈치를 굽혀 팔걸이에 손을 얹은 자세라, 하얀 소매와 손이 가슴 높이에 와서 작은 거울 안에서도 보임
+// 넥타이는 정장 안: 가슴의 V자 틈으로만 셔츠와 넥타이가 보이고, 그 아래는 단추를 채운 정장 앞섶(이음선 + 단추 2개)
+const SUIT = '...KNNNNNNNNK...';
 const BOSS_BODY = [
   '..KKNWWRRWWNKK..',
   '.KNNNWWRRWWNNNK.',
-  'KNNNNNWRRWNNNNNK',
-  'KNNNNNNRRNNNNNNK',
-  'KNNNNNNRRNNNNNNK',
-  'KnNNNNNRRNNNNNnK',
-  'KnNNNNNRRNNNNNnK',
-  'KnNNNNNRRNNNNNnK',
-  'KnNNNNNKKNNNNNnK',
-  ...Array(10).fill(SUIT),
+  'KnNNNNWRRWNNNNnK',
+  'KnnKNNWRRWNNKnnK', // V자 틈이 좁아짐
+  'KnnKNNNRRNNNKnnK',
+  'KnnKNNNKKNNNKnnK', // 양쪽 깃이 만나며 넥타이가 정장 안으로
+  'KWWKNNNNKNNNKWWK', // 셔츠 소매 · 앞섶 이음선
+  'KFFKNNNWKNNNKFFK', // 손 · 단추
+  'KFFKNNNNKNNNKFFK',
+  '.KKKNNNWKNNNKKK.', // 단추
+  ...Array(9).fill(SUIT),
 ];
 const BOSS_UP = 0; // 날 보거나 의자를 돌릴 때 위아래로 옮길 칸 (지금은 얼굴을 거울 가운데에 두어 옮기지 않음)
 const BOSS_BACK_BODY = [
   '..KKNWWWWWWNKK..',
   '.KNNNNNNNNNNNNK.',
   'KNNNNNNNNNNNNNNK',
-  'KNNNNNNNNNNNNNNK',
-  'KNNNNNNNNNNNNNNK',
-  'KNNNNNNNNNNNNNNK',
-  'KNNNNNNNNNNNNNNK',
-  'KNNNNNNNNNNNNNNK',
-  'KNNNNNNNNNNNNNNK',
+  'KnnKNNNNNNNNKnnK', // 등 뒤에서 본 양팔 (한 톤 어둡게) + 경계선
+  'KnnKNNNNNNNNKnnK',
+  'KnnKNNNNNNNNKnnK',
+  'KnnKNNNNNNNNKnnK',
+  'KnnKNNNNNNNNKnnK',
+  'KnnKNNNNNNNNKnnK',
   'KKKKKKKKKKKKKKKK',
   'KnnnnnnnnnnnnnnK',
   'KnnnnnnnnnnnnnnK',
@@ -146,8 +151,12 @@ const BOSS_SIDE = [
   '....KKFFFFKK....',
   '.....KFFFFK.....',
   '..KKNWWWRRWNKK..',
-  ...BOSS_BACK_BODY.slice(1, 9),
-  ...Array(10).fill('KNNNNNNNNNNNNNNK'),
+  ...BOSS_BACK_BODY.slice(1, 6),
+  'KWWKNNNNNNNNKWWK', // 소매와 손 (앞모습과 같은 높이)
+  'KFFKNNNNNNNNKFFK',
+  'KFFKNNNNNNNNKFFK',
+  '.KKKNNNNNNNNKKK.',
+  ...Array(9).fill(SUIT),
 ];
 // 고개만 옆으로 휙 돌림 (의자는 그대로, 페이크)
 const BOSS_PEEK = [...BOSS_SIDE.slice(0, 12), ...BOSS_BACK_BODY];
@@ -267,7 +276,8 @@ const BOSS_POINT = finishRows(layerSprite(36, 46, [
   { t: 'cap', x1: 3, y1: 22.5, x2: 7, y2: 26.5, r: 1.8, c: 'N', g: 'arm2', e: 'K' },   // (아래)
   { t: 'poly', p: [[5.5, 14.5], [17, 14.5], [17.6, 30], [5, 30]], c: 'N', g: 'body' },   // 양복 몸통
   { t: 'poly', p: [[9.6, 14.5], [13.6, 14.5], [11.6, 20]], c: 'W', g: 'body' },          // 셔츠 깃
-  { t: 'poly', p: [[11.2, 15.2], [12.1, 15.2], [12.5, 22.5], [11.7, 23.6], [10.9, 22.5]], c: 'R', g: 'body' }, // 넥타이
+  { t: 'poly', p: [[11.2, 15.2], [12.1, 15.2], [12.2, 18.6], [11.65, 19.4], [11.1, 18.6]], c: 'R', g: 'body' }, // 넥타이 (셔츠 V자 틈 안에서만 보임)
+  { t: 'rect', x1: 11.3, x2: 11.9, y1: 19.6, y2: 29.8, c: 'K', g: 'body' },                // 단추를 채운 정장 앞섶 이음선
   { t: 'ell', cx: 7.2, cy: 26.8, rx: 1.6, ry: 1.3, c: 'A', g: 'hand2', e: 'K' },        // 허리 짚은 손
   { t: 'rect', x1: 11.6, x2: 15.8, y1: 29, y2: 43.4, c: 'n', g: 'leg', e: 'K' },        // 앞다리
   { t: 'ell', cx: 15.4, cy: 44.2, rx: 3.2, ry: 1.2, c: 'K', g: 'leg' },                  // 앞발
@@ -286,6 +296,7 @@ const BOSS_POINT = finishRows(layerSprite(36, 46, [
   [14, 11, 'K'], [15, 11, 'R'], [16, 11, 'K'], [15, 12, 'K'],
   [10, 7, 'f'], [10, 8, 'f'],
   [10, 2, 'W'], [11, 2, 'W'], [9, 3, 'W'], // 반짝이는 민머리
+  [12, 22, 'W'], [12, 25, 'W'],            // 정장 단추
 ]);
 
 // 나: 게임 속과 같은 차림(어두운 오버핏 체크셔츠 + 흰 티, 통 넓은 청바지)으로, 아무 표정 없이 짐 상자를 들고 걸어 나감 (26x42 칸, 걷는 그림 2장)
@@ -326,7 +337,14 @@ function fineSprite(GW, GH, parts, dots) {
     if (q.p) q.p = q.p.map(([x, y]) => [x * FINE, y * FINE]);
     return q;
   });
-  return finishRows(layerSprite(Math.round(GW * FINE), Math.round(GH * FINE), scaled), dots);
+  const g = layerSprite(Math.round(GW * FINE), Math.round(GH * FINE), scaled);
+  // 머리 꼭대기에서 머리카락과 테두리 사이에 한 칸씩 피부가 비쳐 보이는 틈을 머리카락으로 메움
+  // (위가 머리카락·테두리이고 양옆도 머리카락·테두리로 막힌 피부 칸)
+  const hk = (v) => v === 'K' || v === 'H';
+  for (let y = 1; y < g.length; y++) for (let x = 1; x < g[y].length - 1; x++) {
+    if (g[y][x] === 'F' && hk(g[y - 1][x]) && hk(g[y][x - 1]) && hk(g[y][x + 1]) && (g[y][x - 1] === 'H' || g[y][x + 1] === 'H')) g[y][x] = 'H';
+  }
+  return finishRows(g, dots);
 }
 // 왼쪽을 보는 옆얼굴의 눈 (안경이면 동그란 테 + 다리), ex·ey 는 눈 위치
 const sideEye = (ex, ey, glasses) => (glasses
@@ -393,29 +411,132 @@ const DANCE_POSES = [
   { arm: [[7.6, 9.8], [4.4, 10.2], [2.2, 7.6]], arm2: [[8.6, 9.8], [11.8, 10.2], [14, 7.6]], leg: [[7.1, 18], [5.6, 23], [5, 28.2]], leg2: [[9.3, 18], [10.8, 23], [11.4, 28.2]] },   // 팔 벌려 쩍벌
   { arm: [[7.6, 9.6], [4.8, 6.6], [2.8, 2.8]], arm2: [[8.6, 10], [11.2, 12.6], [9.6, 14.6]], leg: [[7.1, 18], [4.2, 21.6], [3.8, 26.4]], leg2: [[9.3, 18], [9.4, 23], [9.8, 28.2]] },  // 반대쪽 디스코
 ];
-function coworkerDance(long, glasses, pose) {
-  const hair = long
+// P.lean: 윗몸·머리를 좌우로 기울이는 정도(칸), P.hy: 고개를 숙이는 정도(칸), P.face: 'smile' 헤 웃음 / 'shout' 고래고래
+function coworkerDance(long, glasses, P) {
+  const lean = P.lean || 0, hy = P.hy || 0;
+  const hair = (long
     ? [[4.6, 3.2], [6.2, 0.6], [9.8, 0.4], [12, 2.6], [12.2, 9.6], [10.2, 10], [9, 4.4], [6.8, 3.4]]
-    : [[4.8, 3], [6.3, 0.6], [9.8, 0.4], [11.8, 2.5], [11.6, 6.5], [9.8, 7.5], [8.8, 4], [6.8, 3.2]];
-  const P = DANCE_POSES[pose];
+    : [[4.8, 3], [6.3, 0.6], [9.8, 0.4], [11.8, 2.5], [11.6, 6.5], [9.8, 7.5], [8.8, 4], [6.8, 3.2]]).map(([x, y]) => [x + lean, y + hy]);
   const limb = (pts, r, c, g) => [
     { t: 'cap', x1: pts[0][0], y1: pts[0][1], x2: pts[1][0], y2: pts[1][1], r, c, g, e: 'K' },
     { t: 'cap', x1: pts[1][0], y1: pts[1][1], x2: pts[2][0], y2: pts[2][1], r: r * 0.9, c, g, e: 'K' },
   ];
   const shoe = (pts, g) => ({ t: 'ell', cx: pts[2][0] - 0.4, cy: pts[2][1] + 0.6, rx: 1.9, ry: 0.9, c: 'K', g });
   const hand = (pts, g) => ({ t: 'ell', cx: pts[2][0], cy: pts[2][1], rx: 1, ry: 1, c: 'F', g });
+  // 얼굴 점들은 고운 칸(FINE 배) 좌표라 기울인 만큼 옮김
+  const fx = Math.round(lean * FINE), fy = Math.round(hy * FINE);
+  const face = P.face === 'shout'
+    ? [[7 + fx, 9 + fy, 'K'], [8 + fx, 9 + fy, 'K'], [7 + fx, 10 + fy, 'K'], [8 + fx, 10 + fy, 'L'], [9 + fx, 9 + fy, 'K']]
+    : [[8 + fx, 9 + fy, 'K'], [9 + fx, 9 + fy, 'K'], [8 + fx, 10 + fy, 'L']];
   return fineSprite(16, 30, [
     ...limb(P.leg, 1, 'n', 'leg'), shoe(P.leg, 'leg'),
     ...limb(P.arm, 1.2, 'S', 'arm'), hand(P.arm, 'arm'),
-    { t: 'poly', p: [[5.6, 8.2], [10.6, 8.2], [10.9, 18.4], [5.7, 18.4]], c: 'S', g: 'body', e: 'K' }, // 몸통
+    { t: 'poly', p: [[5.6 + lean, 8.2 + hy * 0.4], [10.6 + lean, 8.2 + hy * 0.4], [10.9, 18.4], [5.7, 18.4]], c: 'S', g: 'body', e: 'K' }, // 몸통
     ...limb(P.leg2, 1, 'n', 'leg2'), shoe(P.leg2, 'leg2'),
-    { t: 'rect', x1: 7.4, x2: 9.4, y1: 6.4, y2: 8.6, c: 'F', g: 'neck' },                          // 목
-    { t: 'ell', cx: 8, cy: 4.2, rx: 3.4, ry: 3.8, c: 'F', g: 'head' },                             // 얼굴
-    { t: 'poly', p: hair, c: 'H', g: 'head' },                                                     // 머리카락
+    { t: 'rect', x1: 7.4 + lean, x2: 9.4 + lean, y1: 6.4 + hy, y2: 8.6 + hy * 0.6, c: 'F', g: 'neck' }, // 목
+    { t: 'ell', cx: 8 + lean, cy: 4.2 + hy, rx: 3.4, ry: 3.8, c: 'F', g: 'head' },                    // 얼굴
+    { t: 'poly', p: hair, c: 'H', g: 'head' },                                                          // 머리카락
     ...limb(P.arm2, 1.2, 'S', 'arm2'), hand(P.arm2, 'arm2'),
-  ], [...sideEye(8, 6, glasses), [8, 9, 'K'], [9, 9, 'K'], [8, 10, 'L'], [7, 8, 'P']]); // 신나서 헤 웃음, 발그레한 볼
+  ], [...sideEye(8 + fx, 6 + fy, glasses), ...face]); // 신나서 헤 웃음 (기타는 고래고래)
 }
-const COWORKER_DANCE = [false, true].map((long) => [false, true].map((g) => [0, 1, 2, 3].map((p) => coworkerDance(long, g, p))));
+// 정면을 보고 추는 춤 (제로투 · 코카인): 앞모습 16x30 칸. 두 눈·볼이 보이고 팔다리가 몸 양옆으로
+//  P.lean: 윗몸·머리를 좌우로 기울임, P.hy: 들썩(고개를 살짝 내림), arm = 왼팔, arm2 = 오른팔 [어깨, 팔꿈치, 손]
+function coworkerFront(long, glasses, P) {
+  const lean = P.lean || 0, hy = P.hy || 0;
+  const hx = 8 + lean, hyy = 4.2 + hy;
+  const limb = (pts, r, c, g) => [
+    { t: 'cap', x1: pts[0][0], y1: pts[0][1], x2: pts[1][0], y2: pts[1][1], r, c, g, e: 'K' },
+    { t: 'cap', x1: pts[1][0], y1: pts[1][1], x2: pts[2][0], y2: pts[2][1], r: r * 0.9, c, g, e: 'K' },
+  ];
+  const shoe = (pts, g) => ({ t: 'ell', cx: pts[2][0], cy: pts[2][1] + 0.6, rx: 1.7, ry: 0.9, c: 'K', g });
+  const hand = (pts, g) => ({ t: 'ell', cx: pts[2][0], cy: pts[2][1], rx: 1, ry: 1, c: 'F', g });
+  const hairTop = { t: 'poly', p: [[hx - 3.5, hyy - 0.6], [hx - 2.8, hyy - 3.4], [hx, hyy - 4.3], [hx + 2.8, hyy - 3.4], [hx + 3.5, hyy - 0.6], [hx + 2.4, hyy - 2], [hx, hyy - 2.6], [hx - 2.4, hyy - 2]], c: 'H', g: 'head' };
+  const sides = long ? [
+    { t: 'rect', x1: hx - 3.8, x2: hx - 2.6, y1: hyy - 1.6, y2: hyy + 5.2, c: 'H', g: 'head' },
+    { t: 'rect', x1: hx + 2.6, x2: hx + 3.8, y1: hyy - 1.6, y2: hyy + 5.2, c: 'H', g: 'head' },
+  ] : [];
+  // 얼굴 점들 (고운 칸 = FINE 배 좌표). 눈은 얼굴 가운데, 입은 턱 위에 (턱 테두리에 묻히지 않게)
+  //  wink: 제로투 — 왼눈 찡긋(일자), 오른눈 동그랗게, 혀 빼꼼 웃음
+  //  wild: 코카인 — 눈썹 번쩍, 반짝이는 큰 눈, 쩍 벌린 입
+  const ex = Math.round(hx * FINE), ey = Math.round((hyy + 0.2) * FINE), my = Math.round((hyy + 2.2) * FINE);
+  const dot = (pts, c) => pts.map(([x, y]) => [ex + x, y, c]);
+  let eyes, mouth;
+  if (P.face === 'blow') {
+    // 수면총 부는 얼굴: 눈을 가늘게 뜨고 겨눔, 막대기를 문 동그란 입
+    eyes = dot([[-4, ey], [-3, ey], [-2, ey], [2, ey], [3, ey], [4, ey], [-4, ey - 1], [4, ey - 1]], 'K');
+    mouth = dot([[-1, my - 1], [0, my - 1], [-1, my], [0, my]], 'K');
+  } else if (P.face === 'wink') {
+    eyes = [...dot([[-4, ey], [-3, ey], [-2, ey], [-4, ey - 1]], 'K'), ...dot([[2, ey - 1], [3, ey - 1], [2, ey], [3, ey]], 'K')];
+    mouth = [...dot([[-2, my - 1], [2, my - 1], [-1, my], [0, my], [1, my]], 'K'), ...dot([[0, my + 1]], 'L')];
+  } else if (P.face === 'grin') {
+    // 셔플: 신나서 눈 크게 뜨고 활짝 웃음
+    eyes = dot([[-4, ey - 1], [-3, ey - 1], [-4, ey], [-3, ey], [3, ey - 1], [4, ey - 1], [3, ey], [4, ey]], 'K');
+    mouth = [...dot([[-2, my - 1], [2, my - 1], [-1, my], [0, my], [1, my]], 'K')];
+  } else {
+    eyes = [...dot([[-4, ey - 2], [-3, ey - 2], [3, ey - 2], [4, ey - 2]], 'K'),
+      ...dot([[-4, ey], [-3, ey], [-4, ey + 1], [-3, ey + 1], [3, ey], [4, ey], [3, ey + 1], [4, ey + 1]], 'K'),
+      ...dot([[-4, ey], [3, ey]], 'W')];
+    mouth = [...dot([[-1, my - 1], [0, my - 1], [1, my - 1], [-2, my], [2, my], [-1, my + 1], [0, my + 1], [1, my + 1]], 'K'), ...dot([[-1, my], [0, my], [1, my]], 'L')];
+  }
+  const rim = glasses ? dot([[-5, ey - 1], [-2, ey - 1], [-1, ey - 1], [1, ey - 1], [2, ey - 1], [5, ey - 1], [-5, ey], [5, ey], [0, ey - 1]], 'K') : [];
+  const face = [...mouth, ...rim];
+  return fineSprite(16, 30, [
+    ...limb(P.leg, 1, 'n', 'leg'), shoe(P.leg, 'leg'),
+    ...limb(P.leg2, 1, 'n', 'leg2'), shoe(P.leg2, 'leg2'),
+    { t: 'poly', p: [[5.2 + lean * 0.7, 8.4 + hy * 0.4], [10.8 + lean * 0.7, 8.4 + hy * 0.4], [10.4, 18.4], [5.6, 18.4]], c: 'S', g: 'body', e: 'K' }, // 몸통
+    { t: 'rect', x1: hx - 1, x2: hx + 1, y1: hyy + 2.4, y2: hyy + 4.6, c: 'F', g: 'neck' },             // 목
+    { t: 'ell', cx: hx, cy: hyy, rx: 3.6, ry: 3.8, c: 'F', g: 'head' },                                 // 얼굴
+    hairTop, ...sides,
+    ...limb(P.arm, 1.1, 'S', 'arm'), hand(P.arm, 'arm'),
+    ...limb(P.arm2, 1.1, 'S', 'arm2'), hand(P.arm2, 'arm2'),
+  ], [...eyes, ...face]);
+}
+const FRONT_LEGS = { leg: [[7, 18], [6.8, 23], [6.6, 28.2]], leg2: [[9, 18], [9.2, 23], [9.4, 28.2]] };
+// 제로투 댄스: 정면을 보고 두 손을 얼굴 양옆에 대고 몸을 좌우로 살랑살랑 (2장)
+const ZEROTWO_POSES = [-1, 1].map((d) => ({
+  lean: d * 1.2, face: 'wink',
+  arm: [[5.6 + d * 0.8, 9.4], [2.6 + d * 1.2, 9.2], [3 + d * 1.2, 5.6]],      // 손은 볼 바로 바깥 (얼굴을 가리지 않게)
+  arm2: [[10.4 + d * 0.8, 9.4], [13.4 + d * 1.2, 9.2], [13 + d * 1.2, 5.6]],
+  leg: [[7, 18], [6.8 - d * 0.5, 23], [6.6, 28.2]], leg2: [[9, 18], [9.2 - d * 0.5, 23], [9.4, 28.2]],
+}));
+// 코카인 댄스: 정면을 보고 양팔을 번갈아 위아래로 쭉쭉 찌르고, 발을 옆으로 차며 들썩들썩 (4장)
+const COCAINE_POSES = [
+  { face: 'wild', lean: -0.6, arm: [[5.6, 9.4], [4.2, 6], [3.4, 2.2]], arm2: [[10.4, 9.6], [12.2, 12.4], [12.8, 15.6]], leg: FRONT_LEGS.leg, leg2: [[9, 18], [12, 20.8], [14, 23.6]] },
+  { face: 'wild', hy: 0.6, arm: [[5.6, 9.6], [3.6, 12], [4.8, 14.4]], arm2: [[10.4, 9.4], [12.4, 7.8], [13.4, 5.4]], ...FRONT_LEGS },
+  { face: 'wild', lean: 0.6, arm: [[5.6, 9.6], [3.8, 12.4], [3.2, 15.6]], arm2: [[10.4, 9.4], [11.8, 6], [12.6, 2.2]], leg: [[7, 18], [4, 20.8], [2, 23.6]], leg2: FRONT_LEGS.leg2 },
+  { face: 'wild', hy: 0.6, arm: [[5.6, 9.4], [3.6, 7.8], [2.6, 5.4]], arm2: [[10.4, 9.6], [12.4, 12], [11.2, 14.4]], ...FRONT_LEGS },
+];
+// 셔플 댄스: 정면을 보고 러닝맨(무릎 번쩍)과 T스텝(발 옆으로 차기)을 번갈아, 팔은 앞뒤로 펌프질 (4장)
+const SH_ARM_UP = [[5.6, 9.4], [2.4, 10.2], [2.2, 6.6]], SH_ARM_DN = [[5.6, 9.4], [3.4, 12.4], [2.4, 15.4]];
+const SH_ARM2_UP = [[10.4, 9.4], [13.6, 10.2], [13.8, 6.6]], SH_ARM2_DN = [[10.4, 9.4], [12.6, 12.4], [13.6, 15.4]];
+const SHUFFLE_POSES = [
+  { face: 'grin', lean: -0.4, arm: SH_ARM_UP, arm2: SH_ARM2_DN, leg: FRONT_LEGS.leg, leg2: [[9, 18], [12, 19.8], [11.2, 24]] },               // 오른 무릎 번쩍
+  { face: 'grin', hy: 0.6, arm: SH_ARM_DN, arm2: SH_ARM2_UP, leg: [[7, 18], [5.6, 23], [4.4, 28.2]], leg2: [[9, 18], [10.4, 23], [11.6, 28.2]] }, // 쭉 미끄러지며 착지
+  { face: 'grin', lean: 0.4, arm: SH_ARM_DN, arm2: SH_ARM2_UP, leg: [[7, 18], [4, 19.8], [4.8, 24]], leg2: FRONT_LEGS.leg2 },                   // 왼 무릎 번쩍
+  { face: 'grin', hy: 0.3, arm: SH_ARM_UP, arm2: SH_ARM2_DN, leg: FRONT_LEGS.leg, leg2: [[9, 18], [11.8, 22.4], [14, 26.6]] },              // T스텝: 오른발 옆으로 차기
+];
+// 키보드 기타: 다리를 벌리고 서서, 한 손은 키보드 끝(기타 줄 잡는 곳)을 짚고 한 손으로 줄을 퉁기며 헤드뱅잉 (2장)
+// 키보드는 그릴 때 GUITAR_NECK → GUITAR_BODY 로 비스듬히 따로 그림
+const GUITAR_NECK = [1.4, 11.4], GUITAR_BODY = [12.4, 17.4];
+const GUITAR_POSES = [0, 1].map((f) => ({
+  face: 'shout', hy: f ? 1.4 : 0, lean: -0.6,
+  arm: [[7.4, 9.8], [4.2, 11.6], [2.4, 11.8]],                                   // 키보드 끝을 짚은 손
+  arm2: [[8.8, 9.8], [11.6, 12.8], f ? [10.2, 17.2] : [10.8, 14.6]],             // 줄을 위아래로 퉁기는 손
+  leg: [[7.1, 18], [5.6, 23], [4.6, 28.2]], leg2: [[9.3, 18], [11, 23], [11.8, 28.2]],
+}));
+const COWORKER_DANCE = [false, true].map((long) => [false, true].map((g) => DANCE_POSES.map((p) => coworkerDance(long, g, p))));
+// 수면총 쏘기: 정면을 보고 서서 두 손으로 나무 막대기를 입에 대고 붊 (막대기는 그릴 때 따로)
+const SHOOT_POSE = {
+  face: 'blow',
+  arm: [[5.6, 9.4], [4.2, 11.6], [7, 8.4]], arm2: [[10.4, 9.4], [11.8, 11.6], [9, 8.6]],
+  ...FRONT_LEGS,
+};
+const SHOOT_MOUTH = [8, 6.4];                                                        // 막대기를 문 입 (칸 좌표)
+const COWORKER_SHOOT = [false, true].map((long) => [false, true].map((g) => coworkerFront(long, g, SHOOT_POSE)));
+const COWORKER_ZEROTWO = [false, true].map((long) => [false, true].map((g) => ZEROTWO_POSES.map((p) => coworkerFront(long, g, p))));
+const COWORKER_COCAINE = [false, true].map((long) => [false, true].map((g) => COCAINE_POSES.map((p) => coworkerFront(long, g, p))));
+const COWORKER_SHUFFLE = [false, true].map((long) => [false, true].map((g) => SHUFFLE_POSES.map((p) => coworkerFront(long, g, p))));
+const COWORKER_GUITAR = [false, true].map((long) => [false, true].map((g) => GUITAR_POSES.map((p) => coworkerDance(long, g, p))));
 
 // 키보드를 머리 위로 번쩍 들고 흔듦 (2장: 왼쪽·오른쪽으로 기울임). 키보드는 그릴 때 두 손 사이에 따로
 const KEYBOARD_HANDS = [[[3.4, 1.6], [12.8, 3.4]], [[3.4, 3.4], [12.8, 1.6]]];
@@ -465,8 +586,9 @@ function coworkerTwerk(long, glasses, f) {
   ], [...sideEye(3, 15, glasses), [3, 18, 'K'], [4, 18, 'K'], [3, 19, 'L']]); // 메롱
 }
 const COWORKER_TWERK = [false, true].map((long) => [false, true].map((g) => [0, 1].map((f) => coworkerTwerk(long, g, f))));
-// 피버 때 사람마다 정해진 춤: 책상 위에서 춤 · 트월킹 · 키보드 흔들기 · 미친 듯이 막춤
-const DANCE_ACTS = ['desk', 'twerk', 'keyboard', 'flail', 'keyboard', 'desk', 'twerk', 'flail'];
+// 피버 때 출 수 있는 춤: 책상 위에서 춤 · 트월킹 · 키보드 흔들기 · 막춤 · 제로투 · 코카인 · 키보드 기타
+// 피버가 시작될 때 사람마다 무작위로 나눠 주고, 피버 중에도 2초마다 몇 명씩 다른 춤으로 바꿈
+const DANCE_ACTS = ['desk', 'twerk', 'keyboard', 'flail', 'zerotwo', 'cocaine', 'guitar', 'shuffle'];
 
 // 모니터 속 작은 게임 그림들
 const MINI = {
@@ -562,6 +684,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
       stars: [], rx: 70, rvx: 30,
       // 피버: 아슬아슬 5번 → 동료가 독침으로 팀장님을 재움 (aim 겨눔 → fly 날아감 → sleep 기절)
       gauge: 0, feverPhase: null, feverT: 0, fever: 0, shooter: -1, fevers: 0,
+      dances: [], danceT: 0, // 피버 때 동료마다 추는 춤 (무작위), 다음에 춤을 바꿀 때까지 남은 시간
       meSay: null, // 내가 하는 한마디 { text, t }
     };
   }
@@ -669,25 +792,46 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     s.feverT = 0;
     s.shooter = Math.random() < 0.5 ? 1 : 5; // 거울(오른쪽) 쪽을 보고 앉은, 거울보다 왼쪽 자리 동료 (대롱이 비스듬히 겨눠지게)
   }
+  // 춤 고르기: 바로 전에 추던 춤과 다른 걸로 무작위 (who: 바꿀 사람 번호들)
+  function pickDances(who) {
+    for (const i of who) {
+      const choices = DANCE_ACTS.filter((a) => a !== s.dances[i]);
+      s.dances[i] = choices[Math.floor(rand(0, choices.length))];
+    }
+  }
   function updateFever(dt) {
     s.feverT += dt;
-    if (s.feverPhase === 'aim' && s.feverT > AIM_T) { s.feverPhase = 'fly'; s.feverT = 0; sfx.whoosh(); }
+    if (s.feverPhase === 'sleep') {
+      // 2초마다 2~3명이 다른 춤으로 바꿈
+      s.danceT -= dt;
+      if (s.danceT <= 0) {
+        s.danceT = 2;
+        const idx = COWORKERS.map((_, i) => i).sort(() => Math.random() - 0.5);
+        pickDances(idx.slice(0, 2 + Math.floor(rand(0, 2))));
+      }
+    }
+    if (s.feverPhase === 'aim' && s.feverT > AIM_T) { s.feverPhase = 'fly'; s.feverT = 0; sfx.dart(); } // 쇽!
     else if (s.feverPhase === 'fly' && s.feverT > FLY_T) {
       s.feverPhase = 'sleep'; s.feverT = 0;
       s.fever = FEVER_TIME;
+      pickDances(COWORKERS.map((_, i) => i)); // 다 같이 무작위 춤 시작
+      s.danceT = 2;
       s.fevers++;
       setBoss('sleep', FEVER_TIME + 1);
       s.bubble = null;
       s.shake = 0.25;
       pop(W / 2, 72, '피버 타임! 점수 x2', '#ffcd75', true);
       s.meSay = { text: ['대리님 나이스샷~!', '대리님 최고예요~!', '역시 우리 대리님~!'][Math.floor(rand(0, 3))], t: 2.4 };
+      sfx.dartHit(); // 툭! 목에 꽂힘
       sfx.fever();
+      bgm.play('club'); // 사무실이 클럽으로!
       buzz([40, 30, 40]);
     } else if (s.feverPhase === 'sleep') {
       s.fever -= dt;
       s.gauge = GAUGE_MAX * Math.max(0, s.fever) / FEVER_TIME;
       if (s.fever <= 0) {
         s.feverPhase = null; s.fever = 0; s.gauge = 0;
+        bgm.play('sneak'); // 팀장님이 깨어나면 다시 살금살금 음악
         // 깨어나서 다시 의자를 돌려 등을 돌림
         setBoss('turnback', 0.35);
         say('내가 잠깐 기절했었나?', 1.8);
@@ -709,7 +853,6 @@ export function createSneak(canvas, { onScore, onGameOver }) {
         ['Alt+Tab', `${s.switches}번`],
         ['아슬아슬', `${s.closeCalls}번`],
         ['피버 타임', `${s.fevers}번`],
-        ['들킨 횟수', `${s.caughtN}번`],
       ],
     });
   }
@@ -871,7 +1014,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     return { x: c.side < 0 ? x : 2 * Math.round(c.x) - x, y: top + cy * c.sc };
   }
   function blowpipe(c) {
-    const m = standPos(c, 2.4, 6.1);                              // 대롱을 문 입 앞
+    const m = standPos(c, SHOOT_MOUTH[0], SHOOT_MOUTH[1]);        // 정면을 보고 막대기를 문 입
     const dx = DART_EXIT.x - m.x, dy = DART_EXIT.y - m.y, l = Math.hypot(dx, dy);
     return { mx: m.x, my: m.y, ux: dx / l, uy: dy / l, len: 11 * c.sc };
   }
@@ -911,10 +1054,10 @@ export function createSneak(canvas, { onScore, onGameOver }) {
       drawFine(ctx, rows, c.x - 14 * c.sc, top + bob, cell, colors);
       // 일어선 모습 (빈 의자 앞에 서서 대롱을 붊)
       const shake = ranting ? (Math.floor(s.feverT * 20) % 2 ? 1 : -1) : 0;
-      if (aiming) drawFine(ctx, COWORKER_STAND[c.long ? 1 : 0][c.glasses ? 1 : 0], c.x - 11.5 * c.sc + shake, c.feet - 30 * c.sc, cell, colors);
+      if (aiming) drawFine(ctx, COWORKER_SHOOT[c.long ? 1 : 0][c.glasses ? 1 : 0], c.x - 11.5 * c.sc + shake, c.feet - 30 * c.sc, cell, colors); // 정면을 보고 쏨
       // 춤: 사람마다 정해진 춤을 빠른 박자로 오두방정 떨며
       else if (dancing) {
-        const act = DANCE_ACTS[idx];
+        const act = s.dances[idx] || 'flail';
         const beat = Math.floor(s.time * 6 + c.ph * 3);
         const L = c.long ? 1 : 0, G = c.glasses ? 1 : 0;
         let sx = c.x - 11.5 * c.sc, sy = c.feet - 30 * c.sc;
@@ -941,6 +1084,37 @@ export function createSneak(canvas, { onScore, onGameOver }) {
           ctx.fillStyle = '#c7ccd6';
           for (let i = 0; i < 7; i++) { ctx.fillRect(-kl / 2 + 1 + i * (kl - 2) / 7, -kh / 2 + 0.5, (kl - 2) / 7 - 0.5, kh / 2 - 0.75); ctx.fillRect(-kl / 2 + 1 + i * (kl - 2) / 7, 0.25, (kl - 2) / 7 - 0.5, kh / 2 - 0.75); }
           ctx.restore();
+        } else if (act === 'zerotwo') {
+          // 제로투: 두 박자마다 좌우로 살랑, 살짝 통통
+          const f = Math.floor(s.time * 3 + c.ph) % 2;
+          drawFine(ctx, COWORKER_ZEROTWO[L][G][f], sx, sy - (beat % 2 ? Math.round(c.sc) : 0), cell, colors);
+        } else if (act === 'cocaine') {
+          // 코카인: 빠른 4박자로 팔 찌르기 + 발차기, 들썩들썩
+          const f = Math.floor(s.time * 8 + c.ph * 2) % 4;
+          drawFine(ctx, COWORKER_COCAINE[L][G][f], sx, sy - (f % 2 ? 0 : Math.round(1.5 * c.sc)), cell, colors);
+        } else if (act === 'shuffle') {
+          // 셔플: 빠른 4박자 + 제자리에서 좌우로 스르륵 미끄러짐
+          const f = Math.floor(s.time * 8 + c.ph * 2) % 4;
+          const glide = Math.round(Math.sin(s.time * 2.5 + c.ph * 3) * 2.5 * c.sc);
+          drawFine(ctx, COWORKER_SHUFFLE[L][G][f], sx + glide, sy - (f % 2 ? 0 : Math.round(c.sc)), cell, colors);
+        } else if (act === 'guitar') {
+          // 키보드 기타: 헤드뱅잉하며 줄을 퉁김
+          const f = Math.floor(s.time * 7 + c.ph) % 2;
+          drawFine(ctx, COWORKER_GUITAR[L][G][f], sx, sy, cell, colors);
+          // 기타처럼 비스듬히 멘 키보드 (줄 잡는 쪽이 더 높게), 퉁기는 손은 키보드 위로
+          const ax = sx + GUITAR_NECK[0] * c.sc, ay = sy + GUITAR_NECK[1] * c.sc, bx2 = sx + GUITAR_BODY[0] * c.sc, by2 = sy + GUITAR_BODY[1] * c.sc;
+          ctx.save();
+          ctx.translate((ax + bx2) / 2, (ay + by2) / 2);
+          ctx.rotate(Math.atan2(by2 - ay, bx2 - ax));
+          const kl = Math.hypot(bx2 - ax, by2 - ay) + 2 * c.sc, kh = 3 * c.sc;
+          ctx.fillStyle = '#0d0e18'; ctx.fillRect(-kl / 2 - 0.5, -kh / 2 - 0.5, kl + 1, kh + 1);
+          ctx.fillStyle = '#3a3d55'; ctx.fillRect(-kl / 2, -kh / 2, kl, kh);
+          ctx.fillStyle = '#c7ccd6';
+          for (let i = 0; i < 7; i++) { ctx.fillRect(-kl / 2 + 1 + i * (kl - 2) / 7, -kh / 2 + 0.5, (kl - 2) / 7 - 0.5, kh / 2 - 0.75); ctx.fillRect(-kl / 2 + 1 + i * (kl - 2) / 7, 0.25, (kl - 2) / 7 - 0.5, kh / 2 - 0.75); }
+          ctx.restore();
+          const ph = GUITAR_POSES[f].arm2[2];
+          ctx.fillStyle = '#0d0e18'; ctx.fillRect(sx + (ph[0] - 1.1) * c.sc, sy + (ph[1] - 1.1) * c.sc, 2.2 * c.sc, 2.2 * c.sc);
+          ctx.fillStyle = COL.F; ctx.fillRect(sx + (ph[0] - 0.8) * c.sc, sy + (ph[1] - 0.8) * c.sc, 1.6 * c.sc, 1.6 * c.sc);
         } else {
           // 막춤: 크게 펄쩍펄쩍
           const hop = beat % 2 ? -Math.round(4 * c.sc) : 0;
@@ -956,10 +1130,8 @@ export function createSneak(canvas, { onScore, onGameOver }) {
         ctx.fillStyle = '#e74c3c'; ctx.fillRect(hx, hy + 1, 1, 4); ctx.fillRect(hx, hy + 6, 1, 1);
       }
       if (aiming) {
-        // 독침 대롱 (입에서 팀장님 쪽으로 쭉)
-        const p = blowpipe(c);
-        for (let i = 0; i <= p.len; i++) { ctx.fillStyle = '#0d0e18'; ctx.fillRect(Math.round(p.mx + p.ux * i) - 1, Math.round(p.my + p.uy * i) - 1, 3, 3); }
-        for (let i = 1; i < p.len; i++) { ctx.fillStyle = '#8a5a3c'; ctx.fillRect(Math.round(p.mx + p.ux * i), Math.round(p.my + p.uy * i), 1, 1); }
+        // 수면총: 아주 얇은 나뭇가지 (마디 하나와 짧은 잔가지)
+        drawBlowgun(blowpipe(c));
         const hpos = standPos(c, 8, 0);
         if (ranting) {
           // 팀장님한테 쌓인 화풀이: 말풍선 + 머리 위 빨간 핏대
@@ -1006,6 +1178,16 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     ctx.globalAlpha = 1;
   }
   // 독침 한 개: (x, y) 가 바늘 끝, (ux, uy) 날아가는 방향, sz 굵기(가까울수록 큼)
+  // 수면총 그리기: 정면을 보고 화면 쪽(내 어깨 너머)을 겨누는 나무 막대기.
+  // 굵기 2px 갈색 줄기 + 1px 검은 테두리, 가운데 짙은 마디 하나, 끝은 짙은 색으로 잘린 단면
+  const BLOWGUN_LEN = 0.8;                                                                // 막대기 길이 비율
+  function drawBlowgun(p) {
+    const L = p.len * BLOWGUN_LEN;
+    const sq = (x, y, s, col) => { ctx.fillStyle = col; ctx.fillRect(Math.round(x - s / 2), Math.round(y - s / 2), s, s); };
+    for (let i = 0; i <= L; i += 0.5) sq(p.mx + p.ux * i, p.my + p.uy * i, 4, '#0d0e18');
+    for (let i = 0; i <= L; i += 0.5) sq(p.mx + p.ux * i, p.my + p.uy * i, 2, i > L * 0.45 && i < L * 0.55 ? '#4a2e18' : '#8a5a32');
+    sq(p.mx + p.ux * L, p.my + p.uy * L, 2, '#5a3a20');                                   // 막대기 끝 단면
+  }
   function dartAt(x, y, ux, uy, sz, trail = true) {
     const L = sz * 4;
     ctx.fillStyle = 'rgba(255,255,255,0.45)';                                            // 꼬리 바람
@@ -1025,7 +1207,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     if (k > FLY_OUT) return;
     const p = blowpipe(COWORKERS[s.shooter]);
     const t = k / FLY_OUT, e = t * t;                                                     // 다가올수록 빨라짐
-    const sx = p.mx + p.ux * p.len, sy = p.my + p.uy * p.len;
+    const sx = p.mx + p.ux * p.len * BLOWGUN_LEN, sy = p.my + p.uy * p.len * BLOWGUN_LEN; // 막대기 끝에서 출발
     dartAt(lerp(sx, DART_EXIT.x, e), lerp(sy, DART_EXIT.y, e), p.ux, p.uy, Math.round(1 + e * 3));
   }
   // 날아가는 독침 (2) 거울 속: 거울 끝에서 나타나 작아지며 팀장님 목으로
@@ -1527,7 +1709,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
   }
 
   function loop(t) {
-    const dt = Math.min((t - last) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((t - last) / 1000, 0.05)); // 첫 장면은 시각이 살짝 앞설 수 있어 음수가 되지 않게
     last = t;
     if (!s.over) update(dt);
     draw();
@@ -1550,6 +1732,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     start() {
       unlockSound();
       reset();
+      bgm.play('sneak'); // 피버 중에 다시 시작해도 원래 음악으로
       held.clear();
       onScore(0);
       bind(false); bind(true);

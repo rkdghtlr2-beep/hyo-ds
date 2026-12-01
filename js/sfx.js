@@ -1,16 +1,42 @@
 // 효과음 (파일 없이 직접 소리를 만들어 냄)
 let ac = null;
+let sfxOut = null; // 효과음 볼륨 (모든 효과음이 이 소리 크기 조절기를 거침)
+
+// 내 정보 화면의 설정: 효과음·진동 켜기/끄기, 효과음 볼륨 (이 기기에 기억)
+const pref = (k) => { try { return localStorage.getItem(k) !== 'off'; } catch { return true; } };
+const prefNum = (k, d) => { try { const v = parseFloat(localStorage.getItem(k)); return Number.isFinite(v) ? v : d; } catch { return d; } };
+let soundOn = pref('sound');
+let vibeOn = pref('vibe');
+let sfxVol = prefNum('sfxVol', 0.8);
+export const getSound = () => soundOn;
+export const getVibe = () => vibeOn;
+export const getSfxVol = () => sfxVol;
+export function setSound(on) { soundOn = on; try { localStorage.setItem('sound', on ? 'on' : 'off'); } catch {} }
+export function setVibe(on) { vibeOn = on; try { localStorage.setItem('vibe', on ? 'on' : 'off'); } catch {} }
+export function setSfxVol(v) {
+  sfxVol = v;
+  if (sfxOut) sfxOut.gain.value = v;
+  try { localStorage.setItem('sfxVol', String(v)); } catch {}
+}
+
+// 배경음(bgm.js)도 같은 소리 장치를 씀. 아직 소리를 켜기 전이면 null
+export const audio = () => ac;
 
 // 아이폰은 화면을 누른 순간에만 소리를 켤 수 있어서, 터치할 때마다 깨워 줌
 export function unlockSound() {
   try {
-    ac = ac || new (window.AudioContext || window.webkitAudioContext)();
+    if (!ac) {
+      ac = new (window.AudioContext || window.webkitAudioContext)();
+      sfxOut = ac.createGain();
+      sfxOut.gain.value = sfxVol;
+      sfxOut.connect(ac.destination);
+    }
     if (ac.state === 'suspended') ac.resume();
   } catch { ac = null; }
 }
 
 function tone(type, f1, f2, dur, vol, delay = 0) {
-  if (!ac) return;
+  if (!ac || !soundOn) return;
   const t = ac.currentTime + delay;
   const o = ac.createOscillator();
   const g = ac.createGain();
@@ -19,13 +45,13 @@ function tone(type, f1, f2, dur, vol, delay = 0) {
   o.frequency.exponentialRampToValueAtTime(f2, t + dur);
   g.gain.setValueAtTime(vol, t);
   g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-  o.connect(g).connect(ac.destination);
+  o.connect(g).connect(sfxOut);
   o.start(t);
   o.stop(t + dur + 0.02);
 }
 
-function noise(dur, vol, cutoff) {
-  if (!ac) return;
+function noise(dur, vol, cutoff, delay = 0) {
+  if (!ac || !soundOn) return;
   const len = Math.floor(ac.sampleRate * dur);
   const buf = ac.createBuffer(1, len, ac.sampleRate);
   const d = buf.getChannelData(0);
@@ -36,8 +62,8 @@ function noise(dur, vol, cutoff) {
   src.buffer = buf;
   f.type = 'lowpass'; f.frequency.value = cutoff;
   g.gain.value = vol;
-  src.connect(f).connect(g).connect(ac.destination);
-  src.start();
+  src.connect(f).connect(g).connect(sfxOut);
+  src.start(ac.currentTime + delay);
 }
 
 export const sfx = {
@@ -117,6 +143,100 @@ export const sfx = {
   boom() { noise(0.12, 0.18, 500); },
   // 토끼: 아슬아슬하게 피함 (휙)
   whoosh() { noise(0.1, 0.25, 3500); },
+  // 월급루팡: 수면총 발사 (쇽!) — 바람이 짧게 스쳐 지나가는 소리 (높은 바람 → 낮게 쓸려 사라짐)
+  dart() {
+    if (!ac || !soundOn) return;
+    const t = ac.currentTime, len = 0.16;
+    const n = Math.floor(ac.sampleRate * len);
+    const buf = ac.createBuffer(1, n, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = buf;
+    f.type = 'bandpass'; f.Q.value = 1.5;
+    f.frequency.setValueAtTime(4500, t); f.frequency.exponentialRampToValueAtTime(1200, t + len);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(0.5, t + 0.03);
+    g.gain.exponentialRampToValueAtTime(0.001, t + len);
+    src.connect(f).connect(g).connect(sfxOut);
+    src.start(t);
+  },
+  // 월급루팡: 독침이 팀장님 목에 꽂힘 (통!) — 짧고 말랑하게
+  dartHit() {
+    tone('sine', 520, 180, 0.08, 0.18);
+    tone('triangle', 260, 120, 0.06, 0.08, 0.02);
+  },
+  // 토끼: 벌크업! 빠바밤 빠밤~ (나팔 팡파르: 짧게 짧게 길게, 짧게 길게~)
+  powerUp() {
+    const B = 0.09; // 짧은 음 한 칸 길이(초)
+    // [시작 칸, 길이(칸), 화음]
+    // 한 옥타브 낮은 묵직한 나팔 (튜바·트롬본 느낌)
+    const hits = [
+      [0, 1, [131, 196]], [1, 1, [131, 196]], [2, 3, [196, 262, 330]],   // 빠 바 밤
+      [5.5, 1, [220, 294]], [6.5, 6, [262, 330, 392]],                  // 빠 밤~
+    ];
+    for (const [at, len, fs] of hits) for (const f of fs) {
+      // 나팔 소리: 톱니파 + 네모파를 겹침. 긴 음은 끝에서 살짝 더 내려앉아 무겁게
+      const end = len > 2 ? f * 0.98 : f;
+      tone('sawtooth', f, end, len * B, 0.07, at * B);
+      tone('square', f * 1.004, end * 1.004, len * B, 0.035, at * B);
+    }
+    // 바닥을 받쳐 주는 아주 낮은 음 + 쿵 (점점 커지는 무게감)
+    tone('triangle', 65, 65, 0.3, 0.2, 0);
+    tone('triangle', 98, 98, 0.35, 0.22, 2 * B);
+    tone('triangle', 65, 60, 0.7, 0.26, 6.5 * B);
+    noise(0.18, 0.5, 250, 6.5 * B);
+  },
+  // 토끼: 보호막이 생김 (위이잉~) — 낮은 데서 높게 차오르며 웅웅 떨리는 소리 + 다 차면 반짝
+  barrier() {
+    if (!ac || !soundOn) return;
+    const t = ac.currentTime, up = 0.45;
+    for (const [f1, f2, type, v] of [[180, 720, 'sawtooth', 0.05], [182, 728, 'triangle', 0.1]]) {
+      const o = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain();
+      const lfo = ac.createOscillator(), depth = ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(f1, t); o.frequency.exponentialRampToValueAtTime(f2, t + up);
+      lfo.frequency.value = 22;                       // 웅웅 떨림 (전기 막 느낌)
+      depth.gain.setValueAtTime(f1 * 0.05, t); depth.gain.linearRampToValueAtTime(f2 * 0.05, t + up);
+      lfo.connect(depth).connect(o.frequency);
+      lp.type = 'lowpass'; lp.frequency.setValueAtTime(600, t); lp.frequency.exponentialRampToValueAtTime(3000, t + up);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.12);
+      g.gain.setValueAtTime(v, t + up);
+      g.gain.exponentialRampToValueAtTime(0.001, t + up + 0.25);   // 다 차고 나서 윙~ 하고 잦아듦
+      o.connect(lp).connect(g).connect(sfxOut);
+      o.start(t); lfo.start(t); o.stop(t + up + 0.3); lfo.stop(t + up + 0.3);
+    }
+    tone('sine', 1568, 1568, 0.12, 0.05, up);           // 막이 완성되는 순간 반짝
+    tone('sine', 2093, 2093, 0.18, 0.04, up + 0.06);
+  },
+  // 토끼: 보호막이 깨짐 (쨍그랑!) — 높은 잡음이 확 터지고 유리 조각들이 짤랑짤랑 흩어짐
+  glass() {
+    if (!ac || !soundOn) return;
+    const len = Math.floor(ac.sampleRate * 0.35);
+    const buf = ac.createBuffer(1, len, ac.sampleRate);
+    const d = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3);
+    const src = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain();
+    src.buffer = buf;
+    f.type = 'highpass'; f.frequency.value = 2000;
+    g.gain.value = 0.55;
+    src.connect(f).connect(g).connect(sfxOut);
+    src.start();
+    // 짤랑짤랑: 아주 높은 맑은 음들이 조금씩 어긋나게
+    [2637, 3136, 2217, 3520, 2960, 2489, 3951].forEach((fq, i) =>
+      tone('sine', fq, fq * 0.97, 0.08 + Math.random() * 0.06, 0.05, 0.02 + i * 0.035 + Math.random() * 0.02));
+  },
+  // 모든 게임: 게임 끝 (별똥별 엔딩처럼 털썩 + 띠로리로리~ 하고 맥 빠지게 내려감). happy = 격투에서 이겼을 때만 밝게
+  gameOver(happy) {
+    if (happy) {
+      [[523, 0, 1], [659, 1, 1], [784, 2, 1], [1047, 3, 4]].forEach(([f, at, len]) => tone('square', f, f, len * 0.13, 0.06, at * 0.13)); // 도 미 솔 도~
+      return;
+    }
+    noise(0.3, 0.6, 400);
+    [784, 659, 523, 392].forEach((f, i) => tone('square', f, f * 0.98, 0.12, 0.06, 0.15 + i * 0.12));
+    tone('square', 370, 330, 0.45, 0.05, 0.15 + 4 * 0.12);     // 마지막에 축 늘어지는 음
+  },
   // 단계 바뀜 알림
   level() {
     tone('square', 880, 880, 0.06, 0.05);
@@ -124,4 +244,4 @@ export const sfx = {
   },
 };
 
-export const buzz = (p) => { try { navigator.vibrate?.(p); } catch {} };
+export const buzz = (p) => { if (!vibeOn) return; try { navigator.vibrate?.(p); } catch {} };

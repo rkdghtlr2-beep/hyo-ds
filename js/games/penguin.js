@@ -5,6 +5,7 @@
 //  - 올라갈수록 얼음이 작아지고 빨라짐, 생선(보너스)·물개(밟으면 실패)·살얼음(빨리 녹음) 등장
 import { drawSprite, pixelEllipse, PAL, SPRITES } from '../sprites.js';
 import { sfx, buzz, unlockSound } from '../sfx.js';
+import { bgm } from '../bgm.js';
 
 const W = 180;
 const H = 320;
@@ -95,7 +96,6 @@ const FAN_MOUTH = [
   '.KKKWWORROWWKKK.',
 ];
 SPRITES.penguinFan = [...TOP, ...FAN_EYES, ...FAN_MOUTH, '.KKWWWWWWWWWWKK.', '.KKWWWWWWWWWWKK.', '.KKWWWWWWWWWWKK.'];
-const FAN_SHOUTS = ['최고다!', '펭귄 짱!', '사랑해~!', '평생 응원해!', '흐어엉!'];
 
 // 펭귄을 작은 그림판에 먼저 그린 뒤 통째로 늘려 붙임
 // (도트를 하나씩 늘리면 점프할 때 칸 사이가 벌어져 몸이 갈라져 보임)
@@ -371,6 +371,7 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
     if (s.gauge >= 1) {
       s.fever = FEVER_TIME;
       s.feverRuns++;
+      bgm.play('iceclub'); // 무지개 질주 동안 차갑고 신나는 클럽 음악
       pop(W / 2, 110, '무지개 질주!', '#ff9df0');
       sfx.level();
       buzz([30, 30, 30]);
@@ -451,12 +452,13 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
       // 바다에서 물고기들이 고개를 내밀고 몸을 흔듦
       s.leapT = (s.leapT || 0) - dt;
       const fish = s.fx.filter((e) => e.type === 'dance');
-      if (s.leapT <= 0 && fish.length < 6) { // 한 번에 최대 6마리
-        s.leapT = rand(0.3, 0.5);
+      if (s.leapT <= 0 && fish.length < 4) { // 한 번에 최대 4마리 (예전 6마리의 2/3)
+        s.leapT = rand(0.45, 0.75);           // 나오는 간격도 1.5배로 (예전 0.3~0.5초)
         // 다른 물고기와 겹치지 않는 자리를 몇 번 찾아봄 (화면 기준으로 고정)
         for (let i = 0; i < 6; i++) {
-          const x = Math.round(rand(16, W - 16)), y = Math.round(rand(56, H - 16));
-          if (fish.some((f) => Math.abs(f.x - x) < 46 && Math.abs(f.y - y) < 36)) continue; // 응원봉까지 겹치지 않게
+          // 가운데(주인공이 뛰는 길)는 비우고 화면 왼쪽·오른쪽 가장자리에서 나옴
+          const x = Math.round(Math.random() < 0.5 ? rand(18, 52) : rand(W - 52, W - 18)), y = Math.round(rand(56, H - 16));
+          if (fish.some((f) => Math.abs(f.x - x) < 52 && Math.abs(f.y - y) < 42)) continue; // 응원봉까지 겹치지 않게
           const life = rand(1.4, 2.2);
           s.fx.push({
             type: 'dance', x, y, t: life, life, ph: rand(0, 6), sp: rand(14, 20),
@@ -465,7 +467,7 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
           break;
         }
       }
-      if (s.fever <= 0) { s.fever = 0; s.gauge = 0; s.stand = 0; s.cracked = 0; }
+      if (s.fever <= 0) { s.fever = 0; s.gauge = 0; s.stand = 0; s.cracked = 0; bgm.play('penguin'); }
     }
 
     // 다음 얼음은 좌우로 왔다 갔다
@@ -648,12 +650,13 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
       const bob = Math.round((1 - k) * 26 - Math.abs(Math.sin(tt * 2)) * 3);   // 박자 맞춰 들썩
       ctx.save();
       ctx.beginPath(); ctx.rect(e.x - 34, y - 60, 68, 60); ctx.clip();      // 물 위만 보임
-      const top = y + bob - 24;                                            // 어깨까지 쑥 내밀고
+      // 주인공 펭귄과 같은 칸당 2px 로 그려 테두리도 2px (예전엔 1.5배라 테두리가 1px 로 들쭉날쭉했음)
+      const top = y + bob - 32;                                            // 어깨까지 쑥 내밀고
       const cx = e.x + (Math.floor(s.time * 28 + e.ph * 7) % 2);           // 감격에 겨워 부들부들
-      drawSpriteScaled(ctx, 'penguinFan', cx - 12, top, 24, 21);
+      drawSpriteScaled(ctx, 'penguinFan', cx - 16, top, 32, 28);
       // 질끈 감은 눈꼬리에서 눈물이 폭포처럼 주르륵 + 양옆으로 튀는 눈물방울
       for (const side of [-1, 1]) {
-        const ox = cx + side * 8, oy = top + 11;
+        const ox = cx + side * 11, oy = top + 15;
         ctx.fillStyle = '#7fd4ff';
         ctx.fillRect(Math.round(ox) - 1, Math.round(oy), 2, Math.max(0, Math.round(y - oy)));
         ctx.fillStyle = '#e8f8ff';                                          // 흘러내리는 물빛
@@ -664,34 +667,25 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
           ctx.fillRect(Math.round(ox + side * p * 12), Math.round(oy - p * 6 + p * p * 18), 2, 2);
         }
       }
-      // 양 날개를 번쩍 들고 응원봉을 좌우로 휙휙 (두 개가 같은 방향으로)
+      // 양 날개를 번쩍 들고 응원봉을 좌우로 휙휙 (두 개가 같은 방향으로, 크기는 원래의 2/3)
       const swing = Math.sin(tt) * 0.75;
       for (const side of [-1, 1]) {
-        const sx = cx + side * 10, sy = top + 15;
+        const sx = cx + side * 13, sy = top + 20;
         const a1 = side * 0.5 + swing * 0.5, a2 = side * 0.25 + swing;      // 날개 각도, 응원봉 각도
-        const ex = sx + Math.sin(a1) * 7, ey = sy - Math.cos(a1) * 7;
-        dotLine(sx, sy, ex, ey, 3, '#0d0e18');                               // 날개
-        const gx = ex + Math.sin(a2) * 3, gy = ey - Math.cos(a2) * 3;
+        const ex = sx + Math.sin(a1) * 9, ey = sy - Math.cos(a1) * 9;
+        dotLine(sx, sy, ex, ey, 4, '#0d0e18');                               // 날개
+        const gx = ex + Math.sin(a2) * 2, gy = ey - Math.cos(a2) * 2;
         dotLine(ex, ey, gx, gy, 2, '#d6dbe4');                               // 손잡이
-        const tx = gx + Math.sin(a2) * 11, ty = gy - Math.cos(a2) * 11;
+        const len = 7.5;
+        const tx = gx + Math.sin(a2) * len, ty = gy - Math.cos(a2) * len;
         const hue = (e.hue + side * 40 + s.time * 420) % 360;                // 빛이 무지개로 계속 바뀜
         ctx.globalAlpha = 0.35;
-        dotLine(gx, gy, tx, ty, 6, `hsl(${hue},100%,65%)`);                  // 번지는 빛
+        dotLine(gx, gy, tx, ty, 4, `hsl(${hue},100%,65%)`);                  // 번지는 빛
         ctx.globalAlpha = 1;
-        dotLine(gx, gy, tx, ty, 3, `hsl(${hue},100%,58%)`);
+        dotLine(gx, gy, tx, ty, 2, `hsl(${hue},100%,58%)`);
         dotLine(gx, gy, tx, ty, 1, `hsl(${hue},100%,88%)`);                  // 가운데 밝은 심지
       }
       ctx.restore();
-      // 목이 터져라 외치는 응원 (잠깐씩 번갈아)
-      const say = Math.floor(s.time * 1.3 + e.ph);
-      if (k >= 1 && say % 2 === 0) {
-        const text = FAN_SHOUTS[(say + Math.floor(e.hue)) % FAN_SHOUTS.length];
-        ctx.font = '8px Galmuri9, monospace'; ctx.textAlign = 'center';
-        const tx = Math.round(Math.min(W - 24, Math.max(24, e.x))), ty = Math.round(top - 3);
-        ctx.fillStyle = '#0d0e18';
-        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillText(text, tx + dx, ty + dy);
-        ctx.fillStyle = '#fff3a0'; ctx.fillText(text, tx, ty);
-      }
       // 물결
       ctx.fillStyle = '#bfe6ff';
       ctx.fillRect(e.x - 12, y, 7, 1); ctx.fillRect(e.x + 6, y, 7, 1);
@@ -790,7 +784,7 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
   }
 
   function loop(t) {
-    const dt = Math.min((t - last) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((t - last) / 1000, 0.05)); // 첫 장면은 시각이 살짝 앞설 수 있어 음수가 되지 않게
     last = t;
     if (s.state !== 'over') update(dt);
     draw();
@@ -806,6 +800,7 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
     start() {
       unlockSound();
       reset();
+      bgm.play('penguin'); // 질주 중에 끝났다가 다시 시작해도 원래 음악으로
       onScore(0);
       bind(false); bind(true);
       cancelAnimationFrame(raf);

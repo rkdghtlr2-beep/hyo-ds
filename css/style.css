@@ -83,6 +83,21 @@ button { font-family: inherit; color: inherit; background: none; border: 0; curs
 #heroArt { width: 96px; height: 48px; flex-shrink: 0; }
 .hero-title { font-size: 16px; color: var(--yellow); margin-bottom: 6px; }
 .hero-sub { font-size: 11px; color: var(--muted); line-height: 1.5; }
+/* 업데이트 소식 상자 (누르면 자세한 내역) */
+button.hero { position: relative; width: calc(100% - 8px); text-align: left; font: inherit; color: inherit; cursor: pointer; }
+button.hero:active { transform: translateY(2px); }
+.hero-more { font-size: 10px; color: var(--green); margin-top: 6px; }
+.hero-new { position: absolute; top: -6px; right: -6px; font-size: 9px; padding: 3px 5px; background: var(--orange); box-shadow: 0 0 0 2px var(--line); }
+.hero-new.hidden { display: none; }
+.upd-box { width: 300px; max-height: 80vh; }
+/* 날짜 → [게임] → - 바뀐 점 */
+.upd-list { overflow-y: auto; text-align: left; background: var(--panel-dark); box-shadow: 0 0 0 2px var(--line); padding: 4px 12px; }
+.upd-day { padding: 10px 0; }
+.upd-day + .upd-day { border-top: 1px solid rgba(148, 176, 194, .25); }
+.upd-date { font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+.upd-day.fresh .upd-date { color: var(--yellow); }
+.upd-game { font-size: 11px; color: var(--green); margin-top: 6px; }
+.upd-line { font-size: 11px; color: var(--text); line-height: 1.6; padding-left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* 내역은 항상 한 줄 (넘치면 … ) */
 
 .section-title { font-size: 13px; color: var(--green); margin: 0 4px 12px; font-weight: normal; }
 
@@ -111,6 +126,7 @@ button { font-family: inherit; color: inherit; background: none; border: 0; curs
 .game-card canvas { width: 64px; height: 64px; }
 .game-card .name { font-size: 13px; }
 .game-card .best { font-size: 10px; color: var(--muted); }
+.game-card .best.champ { color: var(--yellow); }   /* 내가 1등인 게임 */
 .game-card.locked { filter: grayscale(.8) brightness(.7); }
 .game-card .badge {
   position: absolute; top: -6px; right: -6px;
@@ -118,6 +134,62 @@ button { font-family: inherit; color: inherit; background: none; border: 0; curs
   background: var(--red); box-shadow: 0 0 0 2px var(--line);
 }
 .game-card .badge.new { background: var(--orange); }
+
+/* 아래 메뉴로 바꾸는 화면 (홈 · 순위 · 내 정보) */
+.tab-panel { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.tab-panel.hidden { display: none; }
+#tabRank, #tabMe { overflow-y: auto; padding: 0 4px 96px; }
+.panel-note { font-size: 10px; color: var(--muted); line-height: 1.6; margin: 0 4px 12px; }
+.sub-title { font-size: 12px; color: var(--green); margin: 18px 4px 10px; font-weight: normal; }
+
+/* 순위 탭: 게임마다 한 줄 */
+.my-rank-list { list-style: none; display: flex; flex-direction: column; gap: 14px; padding: 4px; }
+.my-rank { display: flex; align-items: center; gap: 12px; padding: 10px 12px; cursor: pointer; }
+.my-rank:active { transform: translateY(2px); }
+.my-rank canvas { width: 40px; height: 40px; flex-shrink: 0; }
+.my-rank .mid { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+.my-rank .name { font-size: 13px; }
+.my-rank .sub { font-size: 10px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-rank .place { text-align: right; display: flex; flex-direction: column; gap: 4px; }
+.my-rank .place b { font-size: 18px; font-weight: normal; color: var(--yellow); }
+.my-rank .place b.none { font-size: 12px; color: var(--muted); }
+.my-rank .place span { font-size: 10px; color: var(--muted); }
+/* 1등: 황금 트로피 + 금색 이름 */
+.my-rank .champ { display: flex; align-items: center; gap: 5px; font-size: 11px; min-width: 0; }
+.my-rank .trophy { width: 18px; height: 18px; flex-shrink: 0; image-rendering: pixelated; filter: drop-shadow(0 0 3px rgba(255, 210, 60, .55)); }
+.my-rank .champ-name { color: #ffd23c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.my-rank .champ-pt { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.my-rank .champ-pt::before { content: '· '; }
+.my-rank .trophy.big { width: 30px; height: 30px; align-self: flex-end; animation: shine 1.6s ease-in-out infinite; }
+.my-rank.first { box-shadow: 0 -4px 0 0 #d99a1e, 0 4px 0 0 #d99a1e, -4px 0 0 0 #d99a1e, 4px 0 0 0 #d99a1e, inset 0 -4px 0 0 var(--panel-dark), inset 0 4px 0 0 #ffd23c; }
+.my-rank.first .place b { color: #ffd23c; }
+@keyframes shine { 50% { filter: drop-shadow(0 0 6px rgba(255, 230, 120, .95)); transform: translateY(-1px); } }
+
+/* 내 정보 탭 */
+.profile { display: flex; align-items: center; gap: 14px; padding: 14px; margin: 0 4px 18px; }
+#meAvatar { width: 56px; height: 56px; flex-shrink: 0; }
+.profile-name { font-size: 18px; color: var(--yellow); margin-bottom: 6px; }
+.profile-kind { font-size: 11px; color: var(--muted); }
+.info-table { width: calc(100% - 8px); margin: 0 4px; border-collapse: collapse; font-size: 12px; }
+.info-table td { padding: 8px 12px; }
+.info-table tr + tr td { border-top: 1px solid rgba(148, 176, 194, .2); }
+.info-table td:first-child { color: var(--muted); }
+.info-table td:last-child { text-align: right; }
+.info-table .dim { font-size: 10px; color: var(--muted); }
+.settings { margin: 0 4px 14px; padding: 4px 12px; }
+.toggle { display: flex; align-items: center; justify-content: space-between; font-size: 12px; padding: 8px 0; }
+.toggle + .toggle, .slider + .toggle, .toggle + .slider { border-top: 1px solid rgba(148, 176, 194, .2); }
+.toggle input { width: 20px; height: 20px; accent-color: var(--orange); }
+.slider { display: flex; align-items: center; gap: 10px; font-size: 11px; color: var(--muted); padding: 4px 0 10px; }
+.slider span { width: 72px; flex-shrink: 0; }
+.slider input { flex: 1; min-width: 0; accent-color: var(--orange); }
+.slider b { width: 26px; text-align: right; font-weight: normal; color: var(--text); }
+.slider.off { opacity: .4; }
+.me-buttons { display: flex; gap: 12px; margin: 6px 4px 0; }
+
+/* 일시정지 버튼 */
+.pause-btn { margin-left: 8px; padding: 6px 9px; display: flex; gap: 3px; align-items: center; }
+.pause-btn i { display: block; width: 3px; height: 11px; background: currentColor; }
 
 .tabbar {
   position: absolute; left: 0; right: 0; bottom: 0;

@@ -130,14 +130,23 @@ const px = (ctx, color, x, y, w = 1, h = 1) => { ctx.fillStyle = color; ctx.fill
 
 // 게임 목록 아이콘 (16x16)
 export const ICONS = {
-  // 별똥별 피하기: 별똥별 아래로 날아오르는 토끼
+  // 별똥별 피하기: 불타는 운석 아래로 날아오르는 토끼
   dodge(ctx) {
     px(ctx, '#1a1c2c', 0, 0, 16, 16);
     px(ctx, PAL.W, 2, 2); px(ctx, PAL.W, 6, 4); px(ctx, PAL.S, 1, 9); px(ctx, PAL.S, 14, 8);
-    // 별똥별 (작은 별 + 꼬리)
-    px(ctx, PAL.O, 15, 0); px(ctx, PAL.Y, 14, 1);
-    px(ctx, PAL.Y, 12, 1); px(ctx, PAL.Y, 11, 2, 3, 1); px(ctx, PAL.Y, 12, 3); px(ctx, PAL.W, 12, 2);
-    px(ctx, PAL.Y, 11, 4); px(ctx, PAL.Y, 13, 4);
+    // 불타는 운석: 갈색 바윗덩이 + 오른쪽 위로 이글거리는 불꼬리
+    const meteor = [
+      '....RR',
+      '...OOR',
+      '.KKKYO',
+      'KNNOY.',
+      'KNnNK.',
+      'KNNNK.',
+      '.KKK..',
+    ];
+    const mc = { ...PAL, n: '#5a3a28' };
+    meteor.forEach((row, y) => [...row].forEach((c, x) => c !== '.' && px(ctx, mc[c], 10 + x, y)));
+    px(ctx, PAL.O, 12, 0); px(ctx, PAL.Y, 15, 4); // 튀는 불티
     const r = [
       '.KK....KK.',
       '.KPK..KPK.',
@@ -150,8 +159,8 @@ export const ICONS = {
       '.KKKKKKKK.',
     ];
     r.forEach((row, y) => [...row].forEach((c, x) => c !== '.' && px(ctx, PAL[c], 2 + x, 5 + y)));
-    // 발밑 불꽃
-    px(ctx, PAL.O, 4, 14, 2, 2); px(ctx, PAL.O, 8, 14, 2, 2); px(ctx, PAL.Y, 4, 14, 2, 1); px(ctx, PAL.Y, 8, 14, 2, 1);
+    // 발밑 가운데 큰 불꽃 하나 (아래로 갈수록 좁아짐)
+    px(ctx, PAL.O, 5, 14, 4, 1); px(ctx, PAL.Y, 6, 14, 2, 1); px(ctx, PAL.O, 6, 15, 2, 1);
   },
   jump(ctx) {
     px(ctx, PAL.B, 0, 0, 16, 16);

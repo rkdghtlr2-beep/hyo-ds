@@ -154,6 +154,14 @@ export async function login(name, pin) {
   return { nick, created };
 }
 
+// 이 기기에 로그인할 때 맞춰 저장해 둔 비밀번호 (내 정보 화면에 보여 줌). 못 읽으면 null
+export async function loadMyPin() {
+  await connect();
+  const { db, ref, get } = fb;
+  const v = (await get(ref(db, `sessions/${fb.uid}`))).val();
+  return v && v.pin != null ? String(v.pin).padStart(4, '0') : null;
+}
+
 // ---------- 함께 보는 순위 ----------
 // rankings/{게임}/{이름} = { nick, score, at } — 한 사람당 그 게임 최고 기록 1개만 남김
 
@@ -169,6 +177,24 @@ export async function submitScore(game, nick, score) {
     if (cur && cur.score >= score) return;
     return { nick, score, at: Date.now() };
   });
+}
+
+// 게임 하나의 전체 순위 (순위 탭에서 내 등수 · 참가자 수 · 1등을 보여 줄 때)
+export async function loadBoard(game) {
+  await connect();
+  const { db, ref, get } = fb;
+  const snap = await get(ref(db, `rankings/${game}`));
+  const list = [];
+  snap.forEach((c) => { if (!isTestName(c.key)) list.push({ ...c.val(), key: c.key }); });
+  list.sort((a, b) => b.score - a.score || a.at - b.at);
+  return list;
+}
+
+// 계정 정보 (가입한 때). 없으면 null
+export async function loadAccount(nick) {
+  await connect();
+  const { db, ref, get } = fb;
+  return (await get(ref(db, `accounts/${nick}`))).val();
 }
 
 // 순위 불러오기: 점수 높은 순 상위 10명, me 는 내 기록 줄 표시용

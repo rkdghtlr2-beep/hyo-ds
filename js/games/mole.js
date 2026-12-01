@@ -377,7 +377,7 @@ export function createMole(canvas, { onScore, onGameOver }) {
   }
 
   function loop(t) {
-    const dt = Math.min((t - last) / 1000, 0.05);
+    const dt = Math.max(0, Math.min((t - last) / 1000, 0.05)); // 첫 장면은 시각이 살짝 앞설 수 있어 음수가 되지 않게
     last = t;
     if (!s.over) update(dt);
     draw();
