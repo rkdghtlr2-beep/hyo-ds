@@ -19,43 +19,43 @@ const FEVER_JUMP = 0.18; // 질주 중 점프 시간
 
 // 아기 펭귄 (까만 머리, 하트 모양 하얀 얼굴, 반짝이는 눈, 작은 부리)
 const TOP = [
-  '.....KKKKKK.....',
+  '....KKKKKKKK....',
   '...KKKKKKKKKK...',
   '..KKKKKKKKKKKK..',
   '.KKKKWWKKWWKKKK.',
   '.KKWWWWWWWWWWKK.',
 ];
 const EYES = [
-  'KKWWWKKWWKKWWWKK',
-  'KKWWWKKWWKKWWWKK',
-  'KKWWWKKWWKKWWWKK',
+  '.KWWWKKWWKKWWWK.',
+  '.KWWWKKWWKKWWWK.',
+  '.KWWWKKWWKKWWWK.',
 ];
 // 눈 깜빡임
 const BLINK = [
-  'KKWWWWWWWWWWWWKK',
-  'KKWWKKKWWKKKWWKK',
-  'KKWWWWWWWWWWWWKK',
+  '.KWWWWWWWWWWWWK.',
+  '.KWWKKKWWKKKWWK.',
+  '.KWWWWWWWWWWWWK.',
 ];
 // 퍼펙트: 하트 눈
 const HEART = [
-  'KKWWRWRWWRWRWWKK',
-  'KKWWRRRWWRRRWWKK',
-  'KKWWWRWWWWRWWWKK',
+  '.KWWRWRWWRWRWWK.',
+  '.KWWRRRWWRRRWWK.',
+  '.KWWWRWWWWRWWWK.',
 ];
 // 물에 빠짐: X X 눈
 const DEAD = [
-  'KKWWKWKWWKWKWWKK',
-  'KKWWWKWWWWKWWWKK',
-  'KKWWKWKWWKWKWWKK',
+  '.KWWKWKWWKWKWWK.',
+  '.KWWWKWWWWKWWWK.',
+  '.KWWKWKWWKWKWWK.',
 ];
 // 무지개 질주: 선글라스
 const SHADES = [
-  'KKDDDDDDDDDDDDKK',
-  'KKWDWDDWWDWDDWKK',
-  'KKWWDDWWWWDDWWKK',
+  '.KDDDDDDDDDDDDK.',
+  '.KWDWDDWWDWDDWK.',
+  '.KWWDDWWWWDDWWK.',
 ];
 const BEAK = [
-  'KKWPWWWOOWWWPWKK',
+  '.KWPWWWOOWWWPWK.',
   '.KKKSWWWWWWSKKK.',
 ];
 const BODY = [
@@ -82,6 +82,20 @@ SPRITES.penguinHappy = [...TOP, ...HEART, ...BEAK, ...BODY];
 SPRITES.penguinCool = [...TOP, ...SHADES, ...BEAK, ...BODY];
 SPRITES.penguinCoolJump = [...TOP, ...SHADES, ...BEAK, ...BODY_JUMP];
 SPRITES.penguinDead = [...TOP, ...DEAD, ...BEAK, ...BODY_JUMP];
+// 질주 중 물속에서 상반신만 내밀고 응원하는 펭귄: 감격에 겨워 눈을 질끈 감고(> <) 입을 쩍 벌려 절규
+//  (눈물 줄기, 날개, 응원봉은 그릴 때 따로)
+const FAN_EYES = [
+  '.KWKWWWWWWWWKWK.',
+  '.KWWKKWWWWKKWWK.',
+  '.KWKWWWWWWWWKWK.',
+];
+const FAN_MOUTH = [
+  '.KWPWOOOOOOWPWK.',
+  '.KKWWORRRROWWKK.',
+  '.KKKWWORROWWKKK.',
+];
+SPRITES.penguinFan = [...TOP, ...FAN_EYES, ...FAN_MOUTH, '.KKWWWWWWWWWWKK.', '.KKWWWWWWWWWWKK.', '.KKWWWWWWWWWWKK.'];
+const FAN_SHOUTS = ['최고다!', '펭귄 짱!', '사랑해~!', '평생 응원해!', '흐어엉!'];
 
 // 펭귄을 작은 그림판에 먼저 그린 뒤 통째로 늘려 붙임
 // (도트를 하나씩 늘리면 점프할 때 칸 사이가 벌어져 몸이 갈라져 보임)
@@ -442,7 +456,7 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
         // 다른 물고기와 겹치지 않는 자리를 몇 번 찾아봄 (화면 기준으로 고정)
         for (let i = 0; i < 6; i++) {
           const x = Math.round(rand(16, W - 16)), y = Math.round(rand(56, H - 16));
-          if (fish.some((f) => Math.abs(f.x - x) < 32 && Math.abs(f.y - y) < 24)) continue;
+          if (fish.some((f) => Math.abs(f.x - x) < 46 && Math.abs(f.y - y) < 36)) continue; // 응원봉까지 겹치지 않게
           const life = rand(1.4, 2.2);
           s.fx.push({
             type: 'dance', x, y, t: life, life, ph: rand(0, 6), sp: rand(14, 20),
@@ -614,28 +628,70 @@ export function createPenguin(canvas, { onScore, onGameOver }) {
     ctx.restore();
   }
 
-  // 질주 중 물고기들: 얼음과 펭귄 아래쪽(물속)에 먼저 그림
+  // 굵기 w 인 도트 선 (응원봉·날개용)
+  function dotLine(x1, y1, x2, y2, w, color) {
+    const n = Math.max(1, Math.ceil(Math.hypot(x2 - x1, y2 - y1)));
+    ctx.fillStyle = color;
+    for (let i = 0; i <= n; i++) {
+      const x = x1 + ((x2 - x1) * i) / n, y = y1 + ((y2 - y1) * i) / n;
+      ctx.fillRect(Math.round(x - w / 2), Math.round(y - w / 2), w, w);
+    }
+  }
+  // 질주 중 응원단: 물속에서 상반신만 내민 펭귄들이 무지개 응원봉을 양손에 들고 흔듦 (얼음과 펭귄 아래쪽에 먼저 그림)
   function drawDancers() {
     for (const e of s.fx) {
       if (e.type !== 'dance') continue;
       // 물 위로 쏙 올라와 신나게 흔들고 다시 쏙 들어감 (화면 자리 고정)
       const k = Math.min(1, (e.life - e.t) / 0.2, e.t / 0.2);
       const y = e.y;
-      const tt = s.time * e.sp + e.ph;
+      const tt = s.time * e.sp * 0.6 + e.ph;
+      const bob = Math.round((1 - k) * 26 - Math.abs(Math.sin(tt * 2)) * 3);   // 박자 맞춰 들썩
       ctx.save();
-      ctx.translate(e.x, y);
-      ctx.beginPath(); ctx.rect(-22, -34, 44, 34); ctx.clip();
-      // 좌우로 들썩이고, 위아래로 통통 튀고, 살랑살랑 흔들기 (도트가 덜 깨지게 기울기는 작게)
-      ctx.translate(Math.round(Math.sin(tt) * 3), Math.round((1 - k) * 20 - Math.abs(Math.sin(tt * 1.5)) * 5));
-      ctx.rotate(Math.sin(tt * 2) * 0.25);
-      if (e.flip) ctx.scale(-1, 1);
-      // 색이 무지개처럼 계속 바뀜: 머리·줄무늬·꼬리 색을 시간에 따라 돌림 (선글라스·입·볼은 그대로)
-      const hue = (e.hue + s.time * 500) % 360;
-      const hsl = (h, sat, l) => `hsl(${(h + 360) % 360},${sat}%,${l}%)`;
-      const swap = { ...FISH_COLS, C: hsl(hue, 85, 78), v: hsl(hue + 270, 80, 80) };
-      ['r', 'o', 'y', 'g', 'b', 'u'].forEach((c, i) => { swap[c] = hsl(hue + 30 + i * 50, 90, 60); });
-      drawSpriteScaled(ctx, 'fishUp', -13, -16, 27, 17, swap);
+      ctx.beginPath(); ctx.rect(e.x - 34, y - 60, 68, 60); ctx.clip();      // 물 위만 보임
+      const top = y + bob - 24;                                            // 어깨까지 쑥 내밀고
+      const cx = e.x + (Math.floor(s.time * 28 + e.ph * 7) % 2);           // 감격에 겨워 부들부들
+      drawSpriteScaled(ctx, 'penguinFan', cx - 12, top, 24, 21);
+      // 질끈 감은 눈꼬리에서 눈물이 폭포처럼 주르륵 + 양옆으로 튀는 눈물방울
+      for (const side of [-1, 1]) {
+        const ox = cx + side * 8, oy = top + 11;
+        ctx.fillStyle = '#7fd4ff';
+        ctx.fillRect(Math.round(ox) - 1, Math.round(oy), 2, Math.max(0, Math.round(y - oy)));
+        ctx.fillStyle = '#e8f8ff';                                          // 흘러내리는 물빛
+        for (let i = 0; i < 3; i++) ctx.fillRect(Math.round(ox) - 1, Math.round(oy + ((s.time * 40 + i * 7 + e.ph * 9) % Math.max(1, y - oy))), 1, 2);
+        for (let i = 0; i < 2; i++) {
+          const p = (s.time * 1.6 + i / 2 + e.ph) % 1;
+          ctx.fillStyle = '#9fe0ff';
+          ctx.fillRect(Math.round(ox + side * p * 12), Math.round(oy - p * 6 + p * p * 18), 2, 2);
+        }
+      }
+      // 양 날개를 번쩍 들고 응원봉을 좌우로 휙휙 (두 개가 같은 방향으로)
+      const swing = Math.sin(tt) * 0.75;
+      for (const side of [-1, 1]) {
+        const sx = cx + side * 10, sy = top + 15;
+        const a1 = side * 0.5 + swing * 0.5, a2 = side * 0.25 + swing;      // 날개 각도, 응원봉 각도
+        const ex = sx + Math.sin(a1) * 7, ey = sy - Math.cos(a1) * 7;
+        dotLine(sx, sy, ex, ey, 3, '#0d0e18');                               // 날개
+        const gx = ex + Math.sin(a2) * 3, gy = ey - Math.cos(a2) * 3;
+        dotLine(ex, ey, gx, gy, 2, '#d6dbe4');                               // 손잡이
+        const tx = gx + Math.sin(a2) * 11, ty = gy - Math.cos(a2) * 11;
+        const hue = (e.hue + side * 40 + s.time * 420) % 360;                // 빛이 무지개로 계속 바뀜
+        ctx.globalAlpha = 0.35;
+        dotLine(gx, gy, tx, ty, 6, `hsl(${hue},100%,65%)`);                  // 번지는 빛
+        ctx.globalAlpha = 1;
+        dotLine(gx, gy, tx, ty, 3, `hsl(${hue},100%,58%)`);
+        dotLine(gx, gy, tx, ty, 1, `hsl(${hue},100%,88%)`);                  // 가운데 밝은 심지
+      }
       ctx.restore();
+      // 목이 터져라 외치는 응원 (잠깐씩 번갈아)
+      const say = Math.floor(s.time * 1.3 + e.ph);
+      if (k >= 1 && say % 2 === 0) {
+        const text = FAN_SHOUTS[(say + Math.floor(e.hue)) % FAN_SHOUTS.length];
+        ctx.font = '8px Galmuri9, monospace'; ctx.textAlign = 'center';
+        const tx = Math.round(Math.min(W - 24, Math.max(24, e.x))), ty = Math.round(top - 3);
+        ctx.fillStyle = '#0d0e18';
+        for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) ctx.fillText(text, tx + dx, ty + dy);
+        ctx.fillStyle = '#fff3a0'; ctx.fillText(text, tx, ty);
+      }
       // 물결
       ctx.fillStyle = '#bfe6ff';
       ctx.fillRect(e.x - 12, y, 7, 1); ctx.fillRect(e.x + 6, y, 7, 1);

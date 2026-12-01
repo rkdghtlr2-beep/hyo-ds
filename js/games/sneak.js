@@ -21,14 +21,16 @@ const MON = { x: 12, y: 160, w: 100, h: 66 };            // 내 모니터 테두
 const SCR = { x: 16, y: 164, w: 92, h: 56 };             // 내 모니터 화면
 const MIRROR = { x: 126, y: 168, w: 46, h: 56 };         // 책상 오른쪽 탁상 거울 (등 뒤 팀장님이 비침)
 const BOSS_X = 149;                                      // 거울 속 팀장님 가운데
-const BOSS_TOP = 177;                                    // 거울 속 팀장님 머리 꼭대기
+const BOSS_TOP = 184;                                    // 거울 속 팀장님 머리 꼭대기 (얼굴이 거울 가운데 오게, 상체는 어깨·가슴만)
 const BOSS_SC = 2;                                       // 거울 속 팀장님 칸 크기(px)
 const CHAIR = { x: 133, y: 205, w: 32, h: 22 };          // 거울 속 팀장님 의자 등받이
 const WALL_Y = 62;                                       // 뒤쪽 벽과 바닥 경계
 const KEYS = { x: 132, y: 290, h: 22 };                  // 책상 위 [Alt][Tab] 키
 const GAUGE_MAX = 5;                                     // 아슬아슬 5번이면 피버
-const AIM_T = 0.9;                                       // 동료가 독침 대롱을 겨누는 시간
-const FLY_T = 0.35;                                      // 독침이 날아가는 시간
+const AIM_T = 1.6;                                       // 동료가 버럭 하며 독침 대롱을 겨누는 시간
+const RANT_T = 1.1;                                      // 그중 '빌어먹을 회사!' 외치는 시간
+const FLY_T = 0.62;                                      // 독침이 날아가는 시간 (내 쪽으로 → 사라짐 → 거울 속에 나타남)
+const FLY_OUT = 0.38, FLY_IN = 0.5;                      // 화면 밖으로 사라지는 때, 거울에 나타나는 때 (비율)
 const FEVER_TIME = 8;                                    // 팀장님이 기절해 있는 시간 (점수 2배)
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -83,21 +85,21 @@ const ME = shapeSprite(34, 24, (X, Y) => {
 });
 
 // 팀장님 (16칸 너비). 머리~가슴까지만 (아래는 의자 등받이에 가려짐)
-// 돌아앉으면 의자에 안 가려지므로 배·허리띠·무릎 위 손까지 거울 아래 끝까지 그림
+// 돌아앉으면 의자에 안 가려지므로 양복 상체를 거울 아래 끝 너머까지 이어 그림 (넥타이는 끝까지)
+const SUIT = 'KnNNNNNNNNNNNNnK';
 const BOSS_BODY = [
   '..KKNWWRRWWNKK..',
   '.KNNNWWRRWWNNNK.',
   'KNNNNNWRRWNNNNNK',
-  'KNNNNNWRRWNNNNNK',
   'KNNNNNNRRNNNNNNK',
   'KNNNNNNRRNNNNNNK',
   'KnNNNNNRRNNNNNnK',
+  'KnNNNNNRRNNNNNnK',
+  'KnNNNNNRRNNNNNnK',
   'KnNNNNNKKNNNNNnK',
-  'KnNNNNNNNNNNNNnK',
-  'KnKKKKKKKKKKKKnK',
-  'KFKnnnnnnnnnnKFK',
-  'KFKnnnnnnnnnnKFK',
+  ...Array(10).fill(SUIT),
 ];
+const BOSS_UP = 0; // 날 보거나 의자를 돌릴 때 위아래로 옮길 칸 (지금은 얼굴을 거울 가운데에 두어 옮기지 않음)
 const BOSS_BACK_BODY = [
   '..KKNWWWWWWNKK..',
   '.KNNNNNNNNNNNNK.',
@@ -143,8 +145,12 @@ const BOSS_SIDE = [
   '...KHFFFMMMMK...',
   '....KKFFFFKK....',
   '.....KFFFFK.....',
-  ...BOSS_BACK_BODY.map((r, i) => (i === 0 ? '..KKNWWWRRWNKK..' : r)),
+  '..KKNWWWRRWNKK..',
+  ...BOSS_BACK_BODY.slice(1, 9),
+  ...Array(10).fill('KNNNNNNNNNNNNNNK'),
 ];
+// 고개만 옆으로 휙 돌림 (의자는 그대로, 페이크)
+const BOSS_PEEK = [...BOSS_SIDE.slice(0, 12), ...BOSS_BACK_BODY];
 // 앞모습 (뒤돌아 날 쳐다봄) — 표정마다 눈썹·안경알·입 줄만 바꿈
 const BOSS_FACE = {
   look:  { brow: '..KFKKFFFFKKFK..', lens: 'WKW', mouth: '..KFFFKKKKFFFK..' }, // 빤히 쳐다봄
@@ -168,24 +174,56 @@ function bossFront(face) {
     ...BOSS_BODY,
   ];
 }
-// 독침 맞고 기절: 날 쳐다보던 그대로 고개를 살짝 떨굼 (안경은 코끝으로 흘러내리고, 눈 감고, 입 벌리고 침 주르륵)
-const BOSS_SLEEP = [
-  '................',
-  '.....KKKKKK.....',
-  '...KKFFWWFFKK...',
-  '..KFFFWFFFFFFK..',
-  '..KHFFFFFFFFHK..',
-  '..KFFFFFFFFFFK..',
-  '.KFFKKKFFKKKFFK.',
-  '..KFFFFFFFFFFK..',
-  '..KFKKKFFKKKFK..',
-  '..KFKWKKKKWKFK..',
-  '..KFFMMMMMMFFK..',
-  '..KFFFFKKFFFFK..',
-  '...KFFFKKFFBK...',
-  ...BOSS_BODY.slice(0, -1),
-];
-const BOSS = { back: BOSS_BACK, side: BOSS_SIDE, look: bossFront('look'), angry: bossFront('angry'), sleep: BOSS_SLEEP };
+// 독침 맞고 기절: 고개가 앞으로 툭 떨어지며 한쪽으로 꺾임 (눈 감고 입 벌리고 침 주르륵, 안경은 벗겨짐)
+// 얼굴을 앞모습 좌표로 칠한 뒤, 턱 밑(목)을 축으로 tilt 만큼 돌리고 droop 칸만큼 아래로 내려 몸 위에 겹쳐 그림
+function bossHeadPaint(x, y) {
+  const inEll = (cx, cy, rx, ry) => ((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1;
+  if (!inEll(8, 6, 5.4, 5.9)) {
+    if (inEll(2.5, 6.6, 1, 1.5) || inEll(13.5, 6.6, 1, 1.5)) return 'F';   // 귀
+    return null;
+  }
+  if (Math.abs(x - 8) > 4.2 && y > 3.2 && y < 8.4) return 'H';             // 옆머리
+  if (inEll(6.2, 2, 1.3, 0.9)) return 'W';                                  // 민머리 반짝
+  if (Math.abs(y - 6.9) < 0.5 && (Math.abs(x - 5.4) < 1.5 || Math.abs(x - 10.6) < 1.5)) return 'K'; // 감은 눈
+  if (inEll(8, 8.4, 0.7, 0.6)) return 'f';                                  // 코
+  if (inEll(8.2, 10.7, 1.5, 1)) return 'K';                                 // 헤 벌린 입
+  if (y > 9 && y < 9.9 && Math.abs(x - 8) < 3) return 'M';                 // 콧수염
+  return 'F';
+}
+function bossSleep(tilt, droop) {
+  const GW = 18, GH = 12 + BOSS_BODY.length, PX = 9, PY = 12;                                 // 칸 가운데 18칸, 목 위치
+  const g = Array.from({ length: GH }, (_, y) => (y < 12 ? Array(GW).fill('.') : ['.', ...BOSS_BODY[y - 12], '.']));
+  const head = Array.from({ length: GH }, () => Array(GW).fill(null));
+  const c = Math.cos(tilt), sn = Math.sin(tilt);
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    const dx = x + 0.5 - PX, dy = y + 0.5 - droop - PY;
+    head[y][x] = bossHeadPaint(PX - 1 + c * dx + sn * dy, PY - sn * dx + c * dy);
+  }
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {
+    if (head[y][x]) g[y][x] = head[y][x];
+    else if ([[1, 0], [-1, 0], [0, 1], [0, -1]].some(([a, b]) => head[y + b]?.[x + a])) g[y][x] = 'K';
+  }
+  // 침: 벌린 입 아래로 똑바로 주르륵
+  const ox = 0.6, oy = 10.7 - PY;                                          // 입꼬리 (목 기준)
+  const mx = PX + c * ox - sn * oy, my = PY + droop + sn * ox + c * oy;
+  const sx = Math.floor(mx), sy = Math.floor(my + 1.2);
+  for (let i = 0; i < 3; i++) if (g[sy + i]) g[sy + i][sx] = 'B';
+  return g.map((r) => r.join(''));
+}
+const SLEEP_TILT = -0.45;                                                   // 거울에 비치면 화면 오른쪽으로 꺾임
+// 기절 자세: 맞자마자 고개가 툭 떨어지며 꺾이고(3장), 그 뒤엔 꾸벅꾸벅(2장)
+const SLEEP_POSES = [
+  ...[0.2, 0.5, 0.8].map((k) => ({ tilt: SLEEP_TILT * k, droop: Math.round(2 * k) })),
+  { tilt: SLEEP_TILT, droop: 2 }, { tilt: SLEEP_TILT * 0.85, droop: 2 },
+].map((p) => ({ ...p, rows: bossSleep(p.tilt, p.droop) }));
+const sleepPose = (t) => SLEEP_POSES[t < 0.36 ? Math.min(2, Math.floor(t / 0.12)) : 3 + (Math.floor(t * 1.2) % 2)];
+// 기절 자세에서 민머리 꼭대기의 화면 위치 (거울 좌우 반전 포함). 꽂힌 독침이 고개를 따라 움직이게 함
+function sleepScalp(p) {
+  const c = Math.cos(p.tilt), sn = Math.sin(p.tilt), ox = -0.8, oy = 1.4 - 12;   // 정수리 (목 기준)
+  const gx = 9 + c * ox - sn * oy, gy = 12 + p.droop + sn * ox + c * oy;
+  return { x: 2 * BOSS_X - (BOSS_X - 18 + gx * BOSS_SC), y: BOSS_TOP - BOSS_UP + gy * BOSS_SC, rot: -p.tilt };
+}
+const BOSS = { back: BOSS_BACK, side: BOSS_SIDE, peek: BOSS_PEEK, look: bossFront('look'), angry: bossFront('angry') };
 // ---------- 엔딩 인물 (옆모습, 몸 부위를 모양으로 배치해 찍음) ----------
 // 부위를 순서대로 겹쳐 칠하고, 앞 부위가 뒤 부위와 닿는 곳엔 테두리(e)를, 바깥엔 검은 테두리를 두름
 function layerSprite(GW, GH, parts) {
@@ -278,13 +316,30 @@ function meCarry(step) {
 }
 const ME_CARRY = [meCarry(0), meCarry(1)];
 
+// ---------- 동료들: 다른 그림보다 1.5배 촘촘한 도트로 찍어 덜 각져 보이게 ----------
+// 모양은 원래 칸 좌표로 적고, 1.5배로 늘린 칸에 찍음. 눈·안경처럼 콕 찍는 점은 촘촘한 칸 좌표로 따로 적음
+const FINE = 1.5;
+function fineSprite(GW, GH, parts, dots) {
+  const scaled = parts.map((p) => {
+    const q = { ...p };
+    for (const k of ['cx', 'cy', 'rx', 'ry', 'x1', 'x2', 'y1', 'y2', 'r']) if (k in q) q[k] *= FINE;
+    if (q.p) q.p = q.p.map(([x, y]) => [x * FINE, y * FINE]);
+    return q;
+  });
+  return finishRows(layerSprite(Math.round(GW * FINE), Math.round(GH * FINE), scaled), dots);
+}
+// 왼쪽을 보는 옆얼굴의 눈 (안경이면 동그란 테 + 다리), ex·ey 는 눈 위치
+const sideEye = (ex, ey, glasses) => (glasses
+  ? [[ex - 1, ey - 1, 'K'], [ex, ey - 1, 'K'], [ex + 1, ey - 1, 'K'], [ex - 1, ey, 'K'], [ex + 1, ey, 'K'], [ex - 1, ey + 1, 'K'], [ex, ey + 1, 'K'], [ex + 1, ey + 1, 'K'], [ex, ey, 'K'], [ex + 2, ey, 'K'], [ex + 3, ey, 'K']]
+  : [[ex, ey - 1, 'K'], [ex, ey, 'K']]);
+
 // 뒤쪽 동료: 의자에 앉아 왼쪽 책상을 보고 타자 치는 옆모습 (20x24 칸). 오른쪽 줄 동료는 좌우를 뒤집어 그림
 //  H 머리색, S 옷색은 동료마다 바꿔 칠함, q 의자
 function coworkerSide(long, glasses) {
   const hair = long
     ? [[6.8, 3.2], [8.4, 0.6], [12, 0.4], [14.2, 2.6], [14.4, 9.6], [12.4, 10], [11.2, 4.4], [9, 3.4]]
     : [[7, 3], [8.5, 0.6], [12, 0.4], [14, 2.5], [13.8, 6.5], [12, 7.5], [11, 4], [9, 3.2]];
-  return finishRows(layerSprite(20, 24, [
+  return fineSprite(20, 24, [
     { t: 'rect', x1: 12.6, x2: 15.2, y1: 6.5, y2: 19, c: 'q' },                                   // 의자 등받이
     { t: 'rect', x1: 6, x2: 15.2, y1: 16.6, y2: 18.6, c: 'q' },                                   // 의자 방석
     { t: 'rect', x1: 10, x2: 11.6, y1: 18.6, y2: 22, c: 'q' },                                    // 의자 기둥
@@ -299,22 +354,22 @@ function coworkerSide(long, glasses) {
     { t: 'rect', x1: 9.6, x2: 11.6, y1: 6.4, y2: 8.6, c: 'F', g: 'neck' },                         // 목
     { t: 'ell', cx: 10.2, cy: 4.2, rx: 3.4, ry: 3.8, c: 'F', g: 'head' },                          // 얼굴
     { t: 'poly', p: hair, c: 'H', g: 'head' },                                                     // 머리카락
-  ]), glasses ? [[7, 4, 'K'], [8, 4, 'K'], [9, 4, 'K'], [8, 3, 'K']] : [[8, 4, 'K']]);
+  ], sideEye(12, 6, glasses));
 }
 const COWORKER_SIDE = [false, true].map((long) => [false, true].map((g) => coworkerSide(long, g)));
 // 동료가 일어선 뒤 남은 빈 의자 (앉은 그림과 같은 칸 위치)
-const EMPTY_CHAIR = finishRows(layerSprite(20, 24, [
+const EMPTY_CHAIR = fineSprite(20, 24, [
   { t: 'rect', x1: 12.6, x2: 15.2, y1: 6.5, y2: 19, c: 'q' },
   { t: 'rect', x1: 6, x2: 15.2, y1: 16.6, y2: 18.6, c: 'q' },
   { t: 'rect', x1: 10, x2: 11.6, y1: 18.6, y2: 22, c: 'q' },
   { t: 'rect', x1: 6.4, x2: 15, y1: 22, y2: 23.2, c: 'q' },
-]), []);
+], []);
 // 벌떡 일어서서 두 손으로 독침 대롱을 입에 대고 부는 옆모습 (16x30 칸, 왼쪽을 봄). 대롱은 그릴 때 따로
 function coworkerStand(long, glasses) {
   const hair = long
     ? [[4.6, 3.2], [6.2, 0.6], [9.8, 0.4], [12, 2.6], [12.2, 9.6], [10.2, 10], [9, 4.4], [6.8, 3.4]]
     : [[4.8, 3], [6.3, 0.6], [9.8, 0.4], [11.8, 2.5], [11.6, 6.5], [9.8, 7.5], [8.8, 4], [6.8, 3.2]];
-  return finishRows(layerSprite(16, 30, [
+  return fineSprite(16, 30, [
     { t: 'rect', x1: 6.2, x2: 8, y1: 18, y2: 28.4, c: 'n', g: 'leg' },                            // 뒷다리
     { t: 'rect', x1: 8.4, x2: 10.2, y1: 18, y2: 28.4, c: 'n', g: 'leg2', e: 'K' },               // 앞다리
     { t: 'ell', cx: 6.6, cy: 29, rx: 2, ry: 0.9, c: 'K', g: 'leg' },                              // 신발
@@ -326,9 +381,92 @@ function coworkerStand(long, glasses) {
     { t: 'poly', p: hair, c: 'H', g: 'head' },                                                     // 머리카락
     { t: 'cap', x1: 7.6, y1: 10.2, x2: 3.2, y2: 7.2, r: 1.2, c: 'S', g: 'arm2', e: 'K' },         // 앞팔
     { t: 'ell', cx: 2.8, cy: 6.4, rx: 1, ry: 0.9, c: 'F', g: 'hand' },                             // 손 (입 앞)
-  ]), [glasses ? [5, 4, 'K'] : [6, 4, 'K'], ...(glasses ? [[6, 4, 'K'], [7, 4, 'K'], [6, 3, 'K']] : []), [5, 5, 'f']]); // 볼 빵빵
+  ], [...sideEye(8, 6, glasses), [7, 9, 'f'], [8, 9, 'f'], [8, 10, 'f']]); // 볼 빵빵
 }
 const COWORKER_STAND = [false, true].map((long) => [false, true].map((g) => coworkerStand(long, g)));
+
+// 피버 타임: 팀장님이 잠든 틈에 모두 일어나 신나게 춤춤 (16x30 칸, 왼쪽을 봄, 자세 4가지)
+const DANCE_POSES = [
+  // [뒷팔: 어깨→팔꿈치→손], [앞팔], [뒷다리: 엉덩이→무릎→발], [앞다리]
+  { arm: [[7.6, 9.6], [5, 6.2], [3.6, 2.6]], arm2: [[8.6, 9.6], [11.2, 6.2], [12.6, 2.6]], leg: [[7.1, 18], [7, 23], [6.8, 28.2]], leg2: [[9.3, 18], [9.4, 23], [9.6, 28.2]] },   // 만세
+  { arm: [[7.6, 9.8], [5, 12.4], [6.6, 14.6]], arm2: [[8.6, 9.6], [11.6, 6.6], [13.6, 2.8]], leg: [[7.1, 18], [7, 23], [6.6, 28.2]], leg2: [[9.3, 18], [12.2, 21.6], [12.6, 26.4]] }, // 디스코 (무릎 번쩍)
+  { arm: [[7.6, 9.8], [4.4, 10.2], [2.2, 7.6]], arm2: [[8.6, 9.8], [11.8, 10.2], [14, 7.6]], leg: [[7.1, 18], [5.6, 23], [5, 28.2]], leg2: [[9.3, 18], [10.8, 23], [11.4, 28.2]] },   // 팔 벌려 쩍벌
+  { arm: [[7.6, 9.6], [4.8, 6.6], [2.8, 2.8]], arm2: [[8.6, 10], [11.2, 12.6], [9.6, 14.6]], leg: [[7.1, 18], [4.2, 21.6], [3.8, 26.4]], leg2: [[9.3, 18], [9.4, 23], [9.8, 28.2]] },  // 반대쪽 디스코
+];
+function coworkerDance(long, glasses, pose) {
+  const hair = long
+    ? [[4.6, 3.2], [6.2, 0.6], [9.8, 0.4], [12, 2.6], [12.2, 9.6], [10.2, 10], [9, 4.4], [6.8, 3.4]]
+    : [[4.8, 3], [6.3, 0.6], [9.8, 0.4], [11.8, 2.5], [11.6, 6.5], [9.8, 7.5], [8.8, 4], [6.8, 3.2]];
+  const P = DANCE_POSES[pose];
+  const limb = (pts, r, c, g) => [
+    { t: 'cap', x1: pts[0][0], y1: pts[0][1], x2: pts[1][0], y2: pts[1][1], r, c, g, e: 'K' },
+    { t: 'cap', x1: pts[1][0], y1: pts[1][1], x2: pts[2][0], y2: pts[2][1], r: r * 0.9, c, g, e: 'K' },
+  ];
+  const shoe = (pts, g) => ({ t: 'ell', cx: pts[2][0] - 0.4, cy: pts[2][1] + 0.6, rx: 1.9, ry: 0.9, c: 'K', g });
+  const hand = (pts, g) => ({ t: 'ell', cx: pts[2][0], cy: pts[2][1], rx: 1, ry: 1, c: 'F', g });
+  return fineSprite(16, 30, [
+    ...limb(P.leg, 1, 'n', 'leg'), shoe(P.leg, 'leg'),
+    ...limb(P.arm, 1.2, 'S', 'arm'), hand(P.arm, 'arm'),
+    { t: 'poly', p: [[5.6, 8.2], [10.6, 8.2], [10.9, 18.4], [5.7, 18.4]], c: 'S', g: 'body', e: 'K' }, // 몸통
+    ...limb(P.leg2, 1, 'n', 'leg2'), shoe(P.leg2, 'leg2'),
+    { t: 'rect', x1: 7.4, x2: 9.4, y1: 6.4, y2: 8.6, c: 'F', g: 'neck' },                          // 목
+    { t: 'ell', cx: 8, cy: 4.2, rx: 3.4, ry: 3.8, c: 'F', g: 'head' },                             // 얼굴
+    { t: 'poly', p: hair, c: 'H', g: 'head' },                                                     // 머리카락
+    ...limb(P.arm2, 1.2, 'S', 'arm2'), hand(P.arm2, 'arm2'),
+  ], [...sideEye(8, 6, glasses), [8, 9, 'K'], [9, 9, 'K'], [8, 10, 'L'], [7, 8, 'P']]); // 신나서 헤 웃음, 발그레한 볼
+}
+const COWORKER_DANCE = [false, true].map((long) => [false, true].map((g) => [0, 1, 2, 3].map((p) => coworkerDance(long, g, p))));
+
+// 키보드를 머리 위로 번쩍 들고 흔듦 (2장: 왼쪽·오른쪽으로 기울임). 키보드는 그릴 때 두 손 사이에 따로
+const KEYBOARD_HANDS = [[[3.4, 1.6], [12.8, 3.4]], [[3.4, 3.4], [12.8, 1.6]]];
+function coworkerKeyboard(long, glasses, f) {
+  const hair = long
+    ? [[4.6, 3.2], [6.2, 0.6], [9.8, 0.4], [12, 2.6], [12.2, 9.6], [10.2, 10], [9, 4.4], [6.8, 3.4]]
+    : [[4.8, 3], [6.3, 0.6], [9.8, 0.4], [11.8, 2.5], [11.6, 6.5], [9.8, 7.5], [8.8, 4], [6.8, 3.2]];
+  const [h1, h2] = KEYBOARD_HANDS[f];
+  const cap = (x1, y1, x2, y2, r, c, g) => ({ t: 'cap', x1, y1, x2, y2, r, c, g, e: 'K' });
+  const knee = f ? 1 : -1;
+  return fineSprite(16, 30, [
+    cap(7.1, 18, 6.4 + knee * 0.8, 23, 1, 'n', 'leg'), cap(6.4 + knee * 0.8, 23, 5.6, 28.2, 0.9, 'n', 'leg'),
+    { t: 'ell', cx: 5.2, cy: 28.8, rx: 1.9, ry: 0.9, c: 'K', g: 'leg' },
+    cap(7.6, 9.6, 5.2, 6, 1.2, 'S', 'arm'), cap(5.2, 6, h1[0], h1[1], 1.1, 'S', 'arm'),
+    { t: 'ell', cx: h1[0], cy: h1[1], rx: 1, ry: 1, c: 'F', g: 'arm' },
+    { t: 'poly', p: [[5.6, 8.2], [10.6, 8.2], [10.9, 18.4], [5.7, 18.4]], c: 'S', g: 'body', e: 'K' },
+    cap(9.3, 18, 10 - knee * 0.8, 23, 1, 'n', 'leg2'), cap(10 - knee * 0.8, 23, 10.8, 28.2, 0.9, 'n', 'leg2'),
+    { t: 'ell', cx: 10.4, cy: 28.8, rx: 1.9, ry: 0.9, c: 'K', g: 'leg2' },
+    { t: 'rect', x1: 7.4, x2: 9.4, y1: 6.4, y2: 8.6, c: 'F', g: 'neck' },
+    { t: 'ell', cx: 8, cy: 4.2, rx: 3.4, ry: 3.8, c: 'F', g: 'head' },
+    { t: 'poly', p: hair, c: 'H', g: 'head' },
+    cap(8.6, 9.6, 11, 6, 1.2, 'S', 'arm2'), cap(11, 6, h2[0], h2[1], 1.1, 'S', 'arm2'),
+    { t: 'ell', cx: h2[0], cy: h2[1], rx: 1, ry: 1, c: 'F', g: 'arm2' },
+  ], [...sideEye(8, 6, glasses), [7, 9, 'K'], [8, 9, 'K'], [7, 10, 'K'], [8, 10, 'L'], [9, 9, 'K']]); // 고래고래 소리 지르는 입
+}
+const COWORKER_KEYBOARD = [false, true].map((long) => [false, true].map((g) => [0, 1].map((f) => coworkerKeyboard(long, g, f))));
+
+// 트월킹: 허리를 숙이고 무릎을 굽힌 채 엉덩이를 씰룩씰룩 (2장)
+function coworkerTwerk(long, glasses, f) {
+  const hair = (long
+    ? [[4.6, 3.2], [6.2, 0.6], [9.8, 0.4], [12, 2.6], [12.2, 9.6], [10.2, 10], [9, 4.4], [6.8, 3.4]]
+    : [[4.8, 3], [6.3, 0.6], [9.8, 0.4], [11.8, 2.5], [11.6, 6.5], [9.8, 7.5], [8.8, 4], [6.8, 3.2]]).map(([x, y]) => [x - 3.6, y + 5.8]);
+  const bx = f ? 1 : 0, by = f ? -0.9 : 0;
+  const cap = (x1, y1, x2, y2, r, c, g) => ({ t: 'cap', x1, y1, x2, y2, r, c, g, e: 'K' });
+  return fineSprite(16, 30, [
+    cap(10.4, 19.4, 7.6, 23.6, 1.1, 'n', 'leg'), cap(7.6, 23.6, 9, 28.2, 1, 'n', 'leg'),
+    { t: 'ell', cx: 8.6, cy: 28.8, rx: 1.9, ry: 0.9, c: 'K', g: 'leg' },
+    { t: 'poly', p: [[4.6, 12.2], [7.4, 10.4], [12.2, 16.4], [9.6, 19.6]], c: 'S', g: 'body', e: 'K' },  // 앞으로 숙인 몸통
+    { t: 'ell', cx: 11.8 + bx, cy: 18.2 + by, rx: 2.9, ry: 2.5, c: 'n', g: 'butt', e: 'K' },           // 씰룩이는 엉덩이
+    cap(11.2, 19.6, 8.6, 24, 1.1, 'n', 'leg2'), cap(8.6, 24, 10.4, 28.2, 1, 'n', 'leg2'),
+    { t: 'ell', cx: 10, cy: 28.8, rx: 1.9, ry: 0.9, c: 'K', g: 'leg2' },
+    { t: 'rect', x1: 4.2, x2: 6.4, y1: 11.2, y2: 13.4, c: 'F', g: 'neck' },
+    { t: 'ell', cx: 4.4, cy: 10, rx: 3.4, ry: 3.8, c: 'F', g: 'head' },
+    { t: 'poly', p: hair, c: 'H', g: 'head' },
+    cap(6.4, 12.6, 5.6, 17.4, 1.1, 'S', 'arm'), cap(5.6, 17.4, 7.6, 22.4, 1, 'S', 'arm'),            // 무릎 짚은 팔
+    { t: 'ell', cx: 7.8, cy: 22.6, rx: 1, ry: 1, c: 'F', g: 'arm' },
+  ], [...sideEye(3, 15, glasses), [3, 18, 'K'], [4, 18, 'K'], [3, 19, 'L']]); // 메롱
+}
+const COWORKER_TWERK = [false, true].map((long) => [false, true].map((g) => [0, 1].map((f) => coworkerTwerk(long, g, f))));
+// 피버 때 사람마다 정해진 춤: 책상 위에서 춤 · 트월킹 · 키보드 흔들기 · 미친 듯이 막춤
+const DANCE_ACTS = ['desk', 'twerk', 'keyboard', 'flail', 'keyboard', 'desk', 'twerk', 'flail'];
 
 // 모니터 속 작은 게임 그림들
 const MINI = {
@@ -343,25 +481,45 @@ const MINI_GAMES = [
   { id: 'fight', name: '도트 격투' },
 ];
 
-function drawRows(ctx, rows, x, y, scale, colors) {
-  for (let r = 0; r < rows.length; r++) {
-    for (let c = 0; c < rows[r].length; c++) {
-      const ch = rows[r][c];
-      if (ch === '.') continue;
-      ctx.fillStyle = colors[ch] || '#ff00ff';
-      ctx.fillRect(Math.round(x + c * scale), Math.round(y + r * scale), Math.ceil(scale), Math.ceil(scale));
+// 도트 그림은 그림·색 조합마다 한 번만 작은 그림판에 찍어 두고, 그 뒤로는 통째로 붙여 그림
+// (매 장면마다 점을 하나하나 찍으면 휴대폰에서 버벅임)
+const spriteCache = new WeakMap(); // 그림 → { 색 조합 → 그림판 }
+function spriteImage(rows, colors) {
+  let byColor = spriteCache.get(rows);
+  if (!byColor) { byColor = new Map(); spriteCache.set(rows, byColor); }
+  const key = colors === COL ? '' : Object.entries(colors).filter(([k, v]) => COL[k] !== v).join(';');
+  let cv = byColor.get(key);
+  if (!cv) {
+    cv = document.createElement('canvas');
+    cv.width = rows[0].length; cv.height = rows.length;
+    const t = cv.getContext('2d');
+    for (let r = 0; r < rows.length; r++) {
+      for (let c = 0; c < rows[r].length; c++) {
+        const ch = rows[r][c];
+        if (ch === '.') continue;
+        t.fillStyle = colors[ch] || '#ff00ff';
+        t.fillRect(c, r, 1, 1);
+      }
     }
+    byColor.set(key, cv);
   }
+  return cv;
 }
-// 소수 배율도 칸 사이가 벌어지지 않게 작은 캔버스에 그린 뒤 통째로 늘림
-const tmpCanvas = document.createElement('canvas');
-function drawRowsScaled(ctx, rows, x, y, scale, colors) {
-  tmpCanvas.width = rows[0].length; tmpCanvas.height = rows.length;
-  const t = tmpCanvas.getContext('2d');
-  t.clearRect(0, 0, tmpCanvas.width, tmpCanvas.height);
-  drawRows(t, rows, 0, 0, 1, colors);
+function drawRows(ctx, rows, x, y, scale, colors) {
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(tmpCanvas, Math.round(x), Math.round(y), Math.round(rows[0].length * scale), Math.round(rows.length * scale));
+  ctx.drawImage(spriteImage(rows, colors), Math.round(x), Math.round(y), rows[0].length * scale, rows.length * scale);
+}
+// 소수 배율도 칸 사이가 벌어지지 않게 통째로 늘림
+function drawRowsScaled(ctx, rows, x, y, scale, colors) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(spriteImage(rows, colors), Math.round(x), Math.round(y), Math.round(rows[0].length * scale), Math.round(rows.length * scale));
+}
+// 이 게임은 실제 화면을 RES 배 촘촘하게 그림 (나머지 그림은 그대로, 동료만 더 작은 점으로 찍기 위해)
+const RES = 4;
+// 촘촘한 동료 그림: 한 칸이 cell(화면 점 단위, 1/RES 의 배수)이 되게, 실제 화면 점에 딱 맞춰 그림
+function drawFine(ctx, rows, x, y, cell, colors) {
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(spriteImage(rows, colors), Math.round(x * RES) / RES, Math.round(y * RES) / RES, rows[0].length * cell, rows.length * cell);
 }
 
 // 코드 화면에 보일 줄들: [들여쓰기, [길이, 색]...]
@@ -404,6 +562,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
       stars: [], rx: 70, rvx: 30,
       // 피버: 아슬아슬 5번 → 동료가 독침으로 팀장님을 재움 (aim 겨눔 → fly 날아감 → sleep 기절)
       gauge: 0, feverPhase: null, feverT: 0, fever: 0, shooter: -1, fevers: 0,
+      meSay: null, // 내가 하는 한마디 { text, t }
     };
   }
 
@@ -415,15 +574,22 @@ export function createSneak(canvas, { onScore, onGameOver }) {
 
   function nextEvent() {
     const lv = level();
-    const fake = Math.random() < 0.32 - lv * 0.1;                 // 움찔만 하고 안 돌아봄
+    const fake = Math.random() < 0.4 - lv * 0.1;                  // 속임수 (안 돌아봄)
     const sudden = !fake && lv > 0.5 && Math.random() < 0.3;      // 움찔 없이 바로 뒤돌아봄
+    if (fake) {
+      const r = Math.random();
+      // 고개만 옆으로 휙 돌렸다가 다시 앞을 봄
+      if (r < 0.35) { setBoss('peek', rand(0.5, 0.9)); say(['응?', '뭐지?', '...'][Math.floor(rand(0, 3))], 0.6); return; }
+      // 의자를 반쯤 돌리다가 그냥 다시 돌아감
+      if (r < 0.6) { setBoss('faketurn', 0.3); return; }
+    }
     if (sudden) { setBoss('turn', 0.3); return; } // 움찔 없이 돌 때는 도는 모습을 조금 길게 보여 줘서 반응할 틈을 줌
     setBoss('twitch', fake ? rand(0.5, 0.8) : clamp(rand(0.45, 0.7) - lv * 0.3, 0.18, 0.7), { fake });
     say(['흠...', '크흠!', '음...?', '에헴'][Math.floor(rand(0, 4))], 0.7);
   }
 
   // 지금 위험한가 (움찔하거나 돌아보는 중)
-  const danger = () => ['twitch', 'turn', 'look'].includes(s.boss.st);
+  const danger = () => ['twitch', 'turn', 'look', 'peek', 'faketurn'].includes(s.boss.st);
 
   function updateBoss(dt) {
     const b = s.boss;
@@ -452,6 +618,8 @@ export function createSneak(canvas, { onScore, onGameOver }) {
           if (s.gauge >= GAUGE_MAX) startFever();
         }
         break;
+      case 'peek': setBoss('work', rand(1.2, 2.6) * (1 - level() * 0.4)); break;
+      case 'faketurn': setBoss('turnback', 0.2); say('아, 아니다', 0.8); break;
       case 'sleep': break; // 기절 중 (피버가 끝나면 깨어남)
       case 'look': setBoss('turnback', 0.15); break;
       case 'caught': setBoss('turnback', 0.15); if (s.lives <= 0) startEnding(); break;
@@ -512,6 +680,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
       s.bubble = null;
       s.shake = 0.25;
       pop(W / 2, 72, '피버 타임! 점수 x2', '#ffcd75', true);
+      s.meSay = { text: ['대리님 나이스샷~!', '대리님 최고예요~!', '역시 우리 대리님~!'][Math.floor(rand(0, 3))], t: 2.4 };
       sfx.fever();
       buzz([40, 30, 40]);
     } else if (s.feverPhase === 'sleep') {
@@ -557,6 +726,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     for (const e of s.fx) { e.t -= dt; if (e.type === 'text') e.y -= (e.big ? 10 : 18) * dt; }
     s.fx = s.fx.filter((e) => e.t > 0);
     if (s.bubble) { s.bubble.t -= dt; if (s.bubble.t <= 0) s.bubble = null; }
+    if (s.meSay) { s.meSay.t -= dt; if (s.meSay.t <= 0) s.meSay = null; }
 
     if (s.ending) {
       s.endT += dt;
@@ -680,7 +850,8 @@ export function createSneak(canvas, { onScore, onGameOver }) {
   ];
   const COWORKERS = [];
   // [칸 크기, 바닥 높이, 조 가운데 x 들]
-  [[1.2, 104, [56, 124]], [1.5, 150, [46, 134]]].forEach(([sc, feet, centers], row) => {
+  // 칸 크기는 촘촘한 그림 한 칸(칸 크기 ÷ 1.5)이 실제 화면 점에 딱 맞는 값 (0.75, 1)
+  [[1.125, 104, [56, 124]], [1.5, 150, [46, 134]]].forEach(([sc, feet, centers], row) => {
     centers.forEach((cx, pair) => [-1, 1].forEach((side, k) => {
       const i = row * 4 + pair * 2 + k;
       // side: -1 왼쪽 책상을 봄, 1 오른쪽 책상을 봄 / x: 의자 등받이 위치
@@ -688,7 +859,11 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     }));
   });
   // 독침을 쏘는 동료: 의자에서 벌떡 일어서서 독침 대롱을 입에 대고 거울 속 팀장님 목을 겨눔
-  const DART_TARGET = { x: BOSS_X + 3, y: BOSS_TOP + 25 };   // 날 쳐다보는 팀장님의 목 (거울 속 화면 기준)
+  // 팀장님은 진짜로는 내 등 뒤에 있으므로, 대롱은 내 어깨 너머(화면 아래쪽)를 겨누고
+  // 독침은 내 쪽으로 커지며 날아와 화면 밖으로 사라졌다가, 거울 속에 나타나 팀장님 목에 꽂힘
+  const DART_TARGET = { x: BOSS_X + 1, y: BOSS_TOP - BOSS_UP + 4 };  // 날 쳐다보는 팀장님의 반짝이는 민머리 정수리
+  const DART_EXIT = { x: 150, y: H + 12 };                            // 내 오른쪽 어깨 너머 화면 밖
+  const DART_ENTER = { x: MIRROR.x + MIRROR.w + 4, y: MIRROR.y - 6 };            // 거울 오른쪽 위 끝에서 들어와 정수리에 콕
   // 일어선 동료 그림의 칸 좌표 → 화면 좌표 (오른쪽 줄 동료는 좌우가 뒤집힘)
   function standPos(c, cx, cy) {
     const left = c.x - 11.5 * c.sc, top = c.feet - 30 * c.sc;
@@ -697,26 +872,27 @@ export function createSneak(canvas, { onScore, onGameOver }) {
   }
   function blowpipe(c) {
     const m = standPos(c, 2.4, 6.1);                              // 대롱을 문 입 앞
-    const dx = DART_TARGET.x - m.x, dy = DART_TARGET.y - m.y, l = Math.hypot(dx, dy);
+    const dx = DART_EXIT.x - m.x, dy = DART_EXIT.y - m.y, l = Math.hypot(dx, dy);
     return { mx: m.x, my: m.y, ux: dx / l, uy: dy / l, len: 11 * c.sc };
   }
   function drawCoworkers() {
     COWORKERS.forEach((c, idx) => {
       const aiming = (s.feverPhase === 'aim' || s.feverPhase === 'fly') && idx === s.shooter;
-      const rows = aiming ? EMPTY_CHAIR : COWORKER_SIDE[c.long ? 1 : 0][c.glasses ? 1 : 0];
+      const dancing = feverOn();                                          // 팀장님이 잠든 사이 다 같이 춤
+      const rows = aiming || dancing ? EMPTY_CHAIR : COWORKER_SIDE[c.long ? 1 : 0][c.glasses ? 1 : 0];
       const h = 24 * c.sc;
       const top = c.feet - h;
       // 내가 팀장님께 들키면 다들 깜짝 놀라 타자를 멈추고 펄쩍 (사람마다 조금씩 늦게)
       const shockT = s.boss.st === 'caught' ? s.boss.t - c.ph * 0.04 : -1;
       const shocked = shockT >= 0;
-      const bob = aiming ? 0 : shocked ? -Math.round(Math.max(0, Math.sin(Math.min(1, shockT / 0.35) * Math.PI)) * 3 * c.sc) : Math.floor(s.time * 5 + c.ph * 3) % 2;
+      const bob = aiming || dancing ? 0 : shocked ? -Math.round(Math.max(0, Math.sin(Math.min(1, shockT / 0.35) * Math.PI)) * 3 * c.sc) : Math.floor(s.time * 5 + c.ph * 3) % 2;
       // 책상 (손이 닿는 높이) + 옆에서 본 모니터
       const deskY = Math.round(top + 13.4 * c.sc);
       const near = c.side < 0 ? c.x - 14.6 * c.sc : c.x + 14.6 * c.sc;   // 손 쪽 끝
       const far = near + c.side * 10 * c.sc;                               // 짧은 1인용 책상
       const dx0 = Math.round(Math.min(near, far)), dx1 = Math.round(Math.max(near, far));
-      ctx.fillStyle = '#0d0e18'; ctx.fillRect(dx0, deskY - 1, dx1 - dx0, 4 + c.sc);
-      ctx.fillStyle = '#b07a4f'; ctx.fillRect(dx0, deskY, dx1 - dx0, 2 + c.sc);
+      ctx.fillStyle = '#0d0e18'; ctx.fillRect(dx0, deskY - 1, dx1 - dx0, Math.round(4 + c.sc));
+      ctx.fillStyle = '#b07a4f'; ctx.fillRect(dx0, deskY, dx1 - dx0, Math.round(2 + c.sc));
       ctx.fillStyle = '#0d0e18';
       ctx.fillRect(dx0 + 2, deskY + 2, 2, c.feet - deskY - 2); ctx.fillRect(dx1 - 4, deskY + 2, 2, c.feet - deskY - 2); // 책상 다리
       const mx = Math.round(c.side < 0 ? near - 7 * c.sc : near + 5 * c.sc);
@@ -725,13 +901,52 @@ export function createSneak(canvas, { onScore, onGameOver }) {
       ctx.fillStyle = '#3a3e4c'; ctx.fillRect(mx, deskY - mh, mw, mh);
       ctx.fillStyle = '#7fb6e8'; ctx.fillRect(c.side < 0 ? mx + mw - 1 : mx, deskY - mh + 1, 1, mh - 2); // 화면 불빛
       // 동료 (왼쪽 줄은 그대로, 오른쪽 줄은 좌우 반전) — 의자 등받이(14칸 지점)가 c.x 에 오게
-      const colors = { ...COL, H: c.hair, S: c.shirt };
+      // 외치는 동안엔 얼굴이 시뻘게지고 씩씩대며 몸이 부들부들
+      const ranting = aiming && s.feverPhase === 'aim' && s.feverT < RANT_T;
+      const colors = { ...COL, H: c.hair, S: c.shirt, ...(ranting ? { F: COL.A, f: '#e8705c' } : {}) };
       const flip = () => { ctx.translate(Math.round(c.x) * 2, 0); ctx.scale(-1, 1); };
       ctx.save();
       if (c.side > 0) flip();
-      drawRowsScaled(ctx, rows, c.x - 14 * c.sc, top + bob, c.sc, colors);
+      const cell = c.sc / FINE;
+      drawFine(ctx, rows, c.x - 14 * c.sc, top + bob, cell, colors);
       // 일어선 모습 (빈 의자 앞에 서서 대롱을 붊)
-      if (aiming) drawRowsScaled(ctx, COWORKER_STAND[c.long ? 1 : 0][c.glasses ? 1 : 0], c.x - 11.5 * c.sc, c.feet - 30 * c.sc, c.sc, colors);
+      const shake = ranting ? (Math.floor(s.feverT * 20) % 2 ? 1 : -1) : 0;
+      if (aiming) drawFine(ctx, COWORKER_STAND[c.long ? 1 : 0][c.glasses ? 1 : 0], c.x - 11.5 * c.sc + shake, c.feet - 30 * c.sc, cell, colors);
+      // 춤: 사람마다 정해진 춤을 빠른 박자로 오두방정 떨며
+      else if (dancing) {
+        const act = DANCE_ACTS[idx];
+        const beat = Math.floor(s.time * 6 + c.ph * 3);
+        const L = c.long ? 1 : 0, G = c.glasses ? 1 : 0;
+        let sx = c.x - 11.5 * c.sc, sy = c.feet - 30 * c.sc;
+        if (act === 'desk') {
+          // 책상 위에 올라가 폴짝폴짝 (왼쪽 줄 기준 좌표, 오른쪽 줄은 뒤집혀 그려짐)
+          sx = c.x - 19.6 * c.sc - 8 * c.sc;
+          sy = deskY - 29.4 * c.sc + (beat % 2 ? -Math.round(3 * c.sc) : 0);
+          drawFine(ctx, COWORKER_DANCE[L][G][beat % 4], sx, sy, cell, colors);
+        } else if (act === 'twerk') {
+          drawFine(ctx, COWORKER_TWERK[L][G][beat % 2], sx, sy, cell, colors);
+        } else if (act === 'keyboard') {
+          const f = Math.floor(s.time * 5 + c.ph) % 2;
+          const hop = f ? -Math.round(c.sc) : 0;
+          drawFine(ctx, COWORKER_KEYBOARD[L][G][f], sx, sy + hop, cell, colors);
+          // 두 손 사이에 들린 키보드 (손 너머로 조금 더 길게)
+          const [h1, h2] = KEYBOARD_HANDS[f];
+          const ax = sx + h1[0] * c.sc, ay = sy + hop + h1[1] * c.sc, bx2 = sx + h2[0] * c.sc, by2 = sy + hop + h2[1] * c.sc;
+          ctx.save();
+          ctx.translate((ax + bx2) / 2, (ay + by2) / 2 - c.sc);
+          ctx.rotate(Math.atan2(by2 - ay, bx2 - ax));
+          const kl = Math.hypot(bx2 - ax, by2 - ay) + 5 * c.sc, kh = 3 * c.sc;
+          ctx.fillStyle = '#0d0e18'; ctx.fillRect(-kl / 2 - 0.5, -kh / 2 - 0.5, kl + 1, kh + 1);
+          ctx.fillStyle = '#3a3d55'; ctx.fillRect(-kl / 2, -kh / 2, kl, kh);
+          ctx.fillStyle = '#c7ccd6';
+          for (let i = 0; i < 7; i++) { ctx.fillRect(-kl / 2 + 1 + i * (kl - 2) / 7, -kh / 2 + 0.5, (kl - 2) / 7 - 0.5, kh / 2 - 0.75); ctx.fillRect(-kl / 2 + 1 + i * (kl - 2) / 7, 0.25, (kl - 2) / 7 - 0.5, kh / 2 - 0.75); }
+          ctx.restore();
+        } else {
+          // 막춤: 크게 펄쩍펄쩍
+          const hop = beat % 2 ? -Math.round(4 * c.sc) : 0;
+          drawFine(ctx, COWORKER_DANCE[L][G][(beat * 3) % 4], sx, sy + hop, cell, colors);
+        }
+      }
       ctx.restore();
       // 깜짝 놀란 "!" (머리 위에서 깜빡)
       if (shocked && Math.floor(shockT * 8) % 4 !== 3) {
@@ -745,8 +960,24 @@ export function createSneak(canvas, { onScore, onGameOver }) {
         const p = blowpipe(c);
         for (let i = 0; i <= p.len; i++) { ctx.fillStyle = '#0d0e18'; ctx.fillRect(Math.round(p.mx + p.ux * i) - 1, Math.round(p.my + p.uy * i) - 1, 3, 3); }
         for (let i = 1; i < p.len; i++) { ctx.fillStyle = '#8a5a3c'; ctx.fillRect(Math.round(p.mx + p.ux * i), Math.round(p.my + p.uy * i), 1, 1); }
-        if (s.feverPhase === 'aim' && s.feverT > 0.35) {                                                // 후욱!
-          const hpos = standPos(c, 8, 0);
+        const hpos = standPos(c, 8, 0);
+        if (ranting) {
+          // 팀장님한테 쌓인 화풀이: 말풍선 + 머리 위 빨간 핏대
+          const hx = Math.round(hpos.x), hy = Math.round(hpos.y);
+          ctx.font = '10px Galmuri9, monospace'; ctx.textAlign = 'center';
+          const text = '빌어먹을 회사!';
+          const tw = Math.ceil(ctx.measureText(text).width) + 8;
+          const bx = clamp(hx - tw / 2, 2, W - tw - 2), by = hy - 22 + (Math.floor(s.feverT * 12) % 2);
+          ctx.fillStyle = '#0d0e18'; ctx.fillRect(bx - 1, by - 1, tw + 2, 15);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(bx, by, tw, 13);
+          ctx.fillStyle = '#0d0e18'; ctx.fillRect(clamp(hx - 2, bx + 2, bx + tw - 6), by + 13, 4, 3);
+          ctx.fillStyle = '#ffffff'; ctx.fillRect(clamp(hx - 1, bx + 3, bx + tw - 5), by + 13, 2, 2);
+          ctx.fillStyle = '#c0392b'; ctx.fillText(text, bx + tw / 2, by + 10);
+          const vx = hx + (c.side > 0 ? -7 : 5), vy = hy - 4;   // 핏대 (빠직)
+          ctx.fillStyle = '#e74c3c';
+          ctx.fillRect(vx, vy, 1, 2); ctx.fillRect(vx + 3, vy, 1, 2); ctx.fillRect(vx, vy + 3, 1, 2); ctx.fillRect(vx + 3, vy + 3, 1, 2);
+          ctx.fillRect(vx - 1, vy + 1, 2, 1); ctx.fillRect(vx + 3, vy + 1, 2, 1); ctx.fillRect(vx - 1, vy + 3, 2, 1); ctx.fillRect(vx + 3, vy + 3, 2, 1);
+        } else if (s.feverPhase === 'aim') {                                                          // 후욱!
           ctx.font = '10px Galmuri9, monospace'; ctx.textAlign = 'center';
           ctx.fillStyle = '#0d0e18'; ctx.fillText('후욱!', Math.round(hpos.x) + 1, Math.round(hpos.y) - 3);
           ctx.fillStyle = '#ffcd75'; ctx.fillText('후욱!', Math.round(hpos.x), Math.round(hpos.y) - 4);
@@ -755,16 +986,56 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     });
   }
   // 날아가는 독침 (대롱 끝 → 거울 속 팀장님 목)
+  // 피버 때 사무실에 둥실둥실 떠오르는 음표
+  function drawNotes() {
+    if (!feverOn()) return;
+    // 글꼴 기호(♪) 대신 도트로 직접 찍음 (휴대폰이 기호용 글꼴을 찾느라 처음에 버벅이지 않게)
+    const cols = ['#ff77a8', '#ffcd75', '#41a6f6', '#a7f070'];
+    const note = (x, y, c, dbl) => {
+      ctx.fillStyle = c;
+      ctx.fillRect(x, y + 5, 3, 2); ctx.fillRect(x + 2, y, 1, 6); ctx.fillRect(x + 3, y, 2, 1); ctx.fillRect(x + 4, y + 1, 1, 1); // 음표 머리·기둥·꼬리
+      if (dbl) { ctx.fillRect(x + 5, y + 5, 3, 2); ctx.fillRect(x + 7, y, 1, 6); ctx.fillRect(x + 3, y, 4, 1); }                     // 이어진 두 음표
+    };
+    for (let i = 0; i < 6; i++) {
+      const k = (s.time * 0.5 + i / 6) % 1;
+      const x = Math.round(14 + ((i * 53) % 150) + Math.sin(s.time * 3 + i) * 5), y = Math.round(144 - k * 90);
+      ctx.globalAlpha = Math.min(1, (1 - k) * 2);
+      note(x + 1, y + 1, '#0d0e18', i % 2 === 0);
+      note(x, y, cols[i % 4], i % 2 === 0);
+    }
+    ctx.globalAlpha = 1;
+  }
+  // 독침 한 개: (x, y) 가 바늘 끝, (ux, uy) 날아가는 방향, sz 굵기(가까울수록 큼)
+  function dartAt(x, y, ux, uy, sz, trail = true) {
+    const L = sz * 4;
+    ctx.fillStyle = 'rgba(255,255,255,0.45)';                                            // 꼬리 바람
+    if (trail) for (let i = 1; i <= 3; i++) ctx.fillRect(Math.round(x - ux * (L + i * sz * 2)), Math.round(y - uy * (L + i * sz * 2)), Math.max(1, sz - 1), Math.max(1, sz - 1));
+    for (let i = 0; i <= L; i++) {                                                       // 테두리
+      ctx.fillStyle = '#0d0e18'; ctx.fillRect(Math.round(x - ux * i - sz / 2) - 1, Math.round(y - uy * i - sz / 2) - 1, sz + 2, sz + 2);
+    }
+    for (let i = 0; i <= L; i++) {
+      ctx.fillStyle = i < sz * 1.5 ? '#c8ccd6' : i > L - sz * 1.5 ? '#ffcd75' : '#e74c3c'; // 바늘 · 몸통 · 깃털
+      ctx.fillRect(Math.round(x - ux * i - sz / 2), Math.round(y - uy * i - sz / 2), sz, sz);
+    }
+  }
+  // 날아가는 독침 (1) 대롱 끝 → 내 어깨 너머로 커지며 날아와 화면 밖으로 사라짐
   function drawDart() {
     if (s.feverPhase !== 'fly') return;
+    const k = s.feverT / FLY_T;
+    if (k > FLY_OUT) return;
     const p = blowpipe(COWORKERS[s.shooter]);
-    const k = Math.min(1, s.feverT / FLY_T);
+    const t = k / FLY_OUT, e = t * t;                                                     // 다가올수록 빨라짐
     const sx = p.mx + p.ux * p.len, sy = p.my + p.uy * p.len;
-    const x = Math.round(lerp(sx, DART_TARGET.x, k)), y = Math.round(lerp(sy, DART_TARGET.y, k));
-    ctx.fillStyle = 'rgba(255,255,255,0.5)'; ctx.fillRect(Math.round(x - p.ux * 8), Math.round(y - p.uy * 8), 2, 2);
-    ctx.fillStyle = '#0d0e18'; ctx.fillRect(x - 1, y - 1, 4, 4);
-    ctx.fillStyle = '#e74c3c'; ctx.fillRect(x, y, 2, 2);
-    ctx.fillStyle = '#ffcd75'; ctx.fillRect(Math.round(x - p.ux * 3), Math.round(y - p.uy * 3), 2, 2);
+    dartAt(lerp(sx, DART_EXIT.x, e), lerp(sy, DART_EXIT.y, e), p.ux, p.uy, Math.round(1 + e * 3));
+  }
+  // 날아가는 독침 (2) 거울 속: 거울 끝에서 나타나 작아지며 팀장님 목으로
+  function drawDartInMirror() {
+    if (s.feverPhase !== 'fly') return;
+    const k = s.feverT / FLY_T;
+    if (k < FLY_IN) return;
+    const t = Math.min(1, (k - FLY_IN) / (1 - FLY_IN));
+    const dx = DART_TARGET.x - DART_ENTER.x, dy = DART_TARGET.y - DART_ENTER.y, l = Math.hypot(dx, dy);
+    dartAt(lerp(DART_ENTER.x, DART_TARGET.x, t), lerp(DART_ENTER.y, DART_TARGET.y, t), dx / l, dy / l, Math.max(1, Math.round(3 - t * 2)));
   }
 
   // 거울 아래 디지털 점수판: 지금 내 점수를 실시간으로 (피버 중엔 x2 표시)
@@ -817,12 +1088,16 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     const st = s.boss.st;
     if (st === 'look') return BOSS.look;
     if (st === 'caught') return BOSS.angry;
-    if (st === 'sleep') return BOSS.sleep;
-    if (st === 'turn' || st === 'turnback') return BOSS.side;
+    if (st === 'sleep') {
+      // 맞자마자 고개가 툭 떨어지며 꺾이고, 그 뒤엔 꾸벅꾸벅
+      return sleepPose(s.boss.t).rows;
+    }
+    if (st === 'peek') return BOSS.peek;
+    if (turning()) return BOSS.side;
     return BOSS.back;
   }
-  const facing = () => ['look', 'caught', 'sleep'].includes(s.boss.st); // 의자를 돌려 날 보고 있음 (기절도 날 본 채로)
-  const turning = () => ['turn', 'turnback'].includes(s.boss.st);       // 의자를 돌리는 중 (옆모습)
+  const facing = () => ['look', 'caught', 'sleep'].includes(s.boss.st);       // 의자를 돌려 날 보고 있음 (기절도 날 본 채로)
+  const turning = () => ['turn', 'turnback', 'faketurn'].includes(s.boss.st); // 의자를 돌리는 중 (옆모습)
 
   function drawBoss() {
     const st = s.boss.st;
@@ -834,8 +1109,9 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     if (st === 'twitch') dx = Math.floor(s.boss.t * 10) % 2 ? 2 : 0;
     else if (st === 'work') dy = Math.floor(s.time * 6) % 2;
     else if (angry) dy = -Math.round(Math.min(1, s.boss.t / 0.15) * 8);
-    else if (st === 'sleep') dy = Math.floor(s.time * 1.5) % 2; // 고개 숙인 채 축 늘어져 들썩
-    const w = 16 * BOSS_SC;
+    else if (st === 'peek') dx = s.boss.t < 0.08 ? 1 : 0;      // 고개를 휙
+    if (facing() || turning()) dy -= BOSS_UP;
+    const w = rows[0].length * BOSS_SC;
     drawRows(ctx, rows, BOSS_X - w / 2 + dx, BOSS_TOP + dy, BOSS_SC, colors);
   }
 
@@ -886,11 +1162,13 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     ctx.fillStyle = 'rgba(255,255,255,0.22)';
     for (let i = 0; i < 9; i++) { ctx.fillRect(m.x + 4 + i * 2, m.y + 22 - i * 3, 2, 3); ctx.fillRect(m.x + 10 + i * 2, m.y + 24 - i * 3, 1, 3); }
     ctx.fillStyle = 'rgba(160,200,230,0.12)'; ctx.fillRect(m.x, m.y, m.w, m.h);
+    drawDartInMirror();
     if (s.boss.st === 'sleep') {
       // 목에 꽂힌 독침
-      ctx.fillStyle = '#0d0e18'; ctx.fillRect(DART_TARGET.x - 1, DART_TARGET.y + 2, 6, 3);
-      ctx.fillStyle = '#e74c3c'; ctx.fillRect(DART_TARGET.x, DART_TARGET.y + 3, 2, 1);
-      ctx.fillStyle = '#ffcd75'; ctx.fillRect(DART_TARGET.x + 2, DART_TARGET.y + 3, 2, 1);
+      // 정수리에 꽂힌 독침 (고개가 꺾이면 같이 기울어짐)
+      const p = sleepScalp(sleepPose(s.boss.t));
+      const c = Math.cos(p.rot), sn = Math.sin(p.rot), ux = -0.45, uy = 0.89; // 머리 안쪽으로 비스듬히, 꼬리는 위로 솟게
+      dartAt(p.x, p.y + 2, c * ux - sn * uy, sn * ux + c * uy, 2, false);
       // Zzz 가 둥실둥실
       ctx.font = '8px Galmuri9, monospace'; ctx.textAlign = 'left';
       for (let i = 0; i < 3; i++) {
@@ -1044,6 +1322,15 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     const x = W / 2 - 34 + shake, y = H - 48 + jolt;
     drawRows(ctx, ME, x, y, 2, COL);
     if (s.sweat > 0) drawSweat(x, y);
+    // 내 한마디: 머리 위 말풍선 (톡 튀어나오며 살짝 통통)
+    if (s.meSay) {
+      ctx.font = '10px Galmuri9, monospace'; ctx.textAlign = 'center';
+      const tw = Math.ceil(ctx.measureText(s.meSay.text).width) + 10;
+      const bx = Math.round(W / 2 - tw / 2), by = y - 20 - (Math.floor(s.time * 4) % 2);
+      ctx.fillStyle = '#0d0e18'; ctx.fillRect(bx - 1, by - 1, tw + 2, 15); ctx.fillRect(W / 2 - 3, by + 13, 6, 4);
+      ctx.fillStyle = '#fff6c8'; ctx.fillRect(bx, by, tw, 13); ctx.fillRect(W / 2 - 2, by + 13, 4, 3);
+      ctx.fillStyle = '#c0392b'; ctx.fillText(s.meSay.text, W / 2, by + 10);
+    }
   }
 
   // 식은땀: 뒤통수를 타고 주르륵 흘러내리는 땀방울 + 양옆으로 튀는 땀
@@ -1219,10 +1506,13 @@ export function createSneak(canvas, { onScore, onGameOver }) {
   }
 
   function draw() {
+    ctx.setTransform(RES, 0, 0, RES, 0, 0); // 180x320 좌표 그대로 쓰되, 실제로는 RES 배 촘촘한 화면에 그림
+    ctx.imageSmoothingEnabled = false;
     if (s.ending) { drawEnding(); return; }
     ctx.save();
     if (s.shake > 0) ctx.translate(Math.round(rand(-2, 2)), Math.round(rand(-2, 2)));
     drawOffice();
+    drawNotes();
     drawMyMonitor();
     const box = drawMirror();
     drawDart();

@@ -328,66 +328,41 @@ SPRITES.footFlame = [
 ].reverse();
 SPRITES.footFlameM = SPRITES.footFlame.map((r) => [...r].reverse().join('')); // 좌우 뒤집은 것 (일렁임용)
 
-// 운석: 위로 불꽃 꼬리를 달고 떨어지는 울퉁불퉁한 바윗덩어리 (분화구는 두 개만 살짝)
+// 운석: 회색 바윗덩어리 (분화구는 밝은 테두리로 살짝) + 바위를 감싸고 타오르는 불길
 //  a 밝은 바위(왼쪽 위 빛), b 바위, c 그늘, d 분화구 속, r 불꽃 바깥 빨강
-Object.assign(PAL, { a: '#dcc2a6', b: '#a68e7c', c: '#76625a', d: '#4a3d39', r: '#e3201b' });
+Object.assign(PAL, { a: '#b8acae', b: '#8c8183', c: '#685f61', d: '#4b4446', r: '#d81c14' });
 const ROCK = [
   '....KKKKKK....',
   '..KKaabbbbKK..',
-  '.KaaabbbbbbbK.',
-  '.KabbbbbcccbK.',
-  'KaabbbbcddcbbK',
-  'KabbbbbbccabbK',
-  'KabbbbbbbbbbbK',
-  'KbbccbbbbbbbcK',
-  'KbcddbbbbbbccK',
-  'KbbcabbbbbcccK',
-  '.KbbbbbbbcccK.',
+  '.KaaabbaaabbK.',
+  '.KabbbbaddabK.',
+  'KaabbbbaddabbK',
+  'KabbbbbbaabbbK',
+  'KabbbbbbbbbbcK',
+  'KbaabbbbbbbbcK',
+  'KadddabbbaabcK',
+  'KbadabbbbaddcK',
+  '.KbaabbbbbacK.',
   '..KccbcccccK..',
   '....KKKKKK....',
 ];
-const FLAME = [
-  '......r.......',
-  '......rr......',
-  '......rr......',
-  '.....rrr......',
-  '.....rXrr.....',
-  '.....rXXr.....',
-  '....rrXXr.....',
-  '....rXHXrr....',
-  '....rXHHXr....',
-  '...rrXHHXrr...',
-  '...rXHHHHXr...',
-  '..rrXHZZHXrr..',
-  '..rXHZZZZHXr..',
-  '.rrXHZVVZHXrr.',
-  '.rXHZVVVVZHXr.',
-  'rrXHZVVVVZHXrr',
-  'rXHZVVVVVVZHXr',
-  'rXHZVVVVVVZHXr',
-];
-// 불꽃 끝이 일렁이는 두 번째 그림
-const FLAME2 = [
-  '.......r......',
-  '.......rr.....',
-  '......rrr.....',
-  '......rXr.....',
-  '.....rXXr.....',
-  '.....rXXrr....',
-  '....rrXHXr....',
-  ...FLAME.slice(7),
-];
-const FLAME_ROWS = FLAME.length - 3; // 불꽃 아래 3줄은 바위 뒤로 겹침
-function meteorSprite(flame) {
-  const g = flame.map((r) => [...r]);
-  for (let i = 0; i < 10; i++) g.push([...'..............']);
-  ROCK.forEach((row, y) => [...row].forEach((ch, x) => { if (ch !== '.') g[FLAME_ROWS + y][x] = ch; }));
-  return g.map((r) => r.join(''));
-}
-SPRITES.meteor0 = meteorSprite(FLAME);
-SPRITES.meteor1 = meteorSprite(FLAME2);
 SPRITES.meteorRock = ROCK;
-const ROCK_CY = FLAME_ROWS + ROCK.length / 2; // 운석 바위 가운데 (칸)
+
+// 불길: 정해진 그림 대신 매 순간 모양을 새로 계산해서 진짜 불처럼 일렁이게 함
+//  바위 윗면에서 위로 갈수록 식는 '열기'를 칸마다 구하고, 열기에 따라 연노랑 → 노랑 → 주황 → 붉은 주황 → 빨강
+//  불꽃 혀(긴 불길) 서너 갈래가 저마다 다른 박자로 늘었다 줄었다 하고, 위로 갈수록 좌우로 너울거림
+const MG_W = 30, MG_H = 40;               // 운석 한 장 칸 크기 (불길 + 바위)
+const M_CX = 15, M_CY = 33.5, M_R = 6.6;  // 바위 가운데와 반지름 (칸)
+const fireHash = (a, b, c) => { const v = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return v - Math.floor(v); };
+const FIRE_COLS = [[0.86, 'V'], [0.7, 'Z'], [0.48, 'H'], [0.24, 'X'], [0.03, 'r']];
+function makeTongues() {
+  // 가운데 긴 불길 하나 + 양옆 짧은 불길 두세 개 (운석마다 조금씩 다르게)
+  const t = [{ x0: M_CX + rand(-1.5, 1.5), w: rand(2.6, 3.4), len: rand(15, 20), sp: rand(7, 10), ph: rand(0, 6) }];
+  t.push({ x0: M_CX - rand(4.5, 6.5), w: rand(1.6, 2.2), len: rand(9, 14), sp: rand(9, 13), ph: rand(0, 6) });
+  t.push({ x0: M_CX + rand(4.5, 6.5), w: rand(1.6, 2.2), len: rand(9, 14), sp: rand(9, 13), ph: rand(0, 6) });
+  if (Math.random() < 0.6) t.push({ x0: M_CX + rand(-6, 6), w: 1.4, len: rand(6, 10), sp: rand(12, 16), ph: rand(0, 6) });
+  return t;
+}
 
 // 찹쌀떡
 SPRITES.cake = [
@@ -426,26 +401,41 @@ function drawSpriteRotated(ctx, name, cx, cy, scale, angle) {
   ctx.restore();
 }
 
-// 운석: 날아오는 방향 반대로 불꽃 꼬리가 기울어지게, 불꽃 줄만 칸 단위로 밀어서 한 장으로 그린 뒤 늘림
-//  shift: 불꽃 맨 위 줄이 옆으로 밀리는 칸 수 (+ 오른쪽)
+// 불타는 운석 한 개 그리기: 작은 캔버스에 칸 단위로 불길과 바위를 찍은 뒤 통째로 늘림
+//  t: 시간, sc: 배율, lean: 날아오는 방향 반대로 불길이 쏠리는 정도
 const meteorCanvas = document.createElement('canvas');
-function drawMeteorSprite(ctx, name, cx, cy, sc, shift) {
-  const rows = SPRITES[name];
-  const pad = 5, gw = rows[0].length + pad * 2;
-  meteorCanvas.width = gw; meteorCanvas.height = rows.length;
+function drawFireMeteor(ctx, m, t, sc, lean) {
+  meteorCanvas.width = MG_W; meteorCanvas.height = MG_H;
   const mc = meteorCanvas.getContext('2d');
-  mc.clearRect(0, 0, gw, rows.length);
-  for (let r = 0; r < rows.length; r++) {
-    const dx = r < FLAME_ROWS + 2 ? Math.round((shift * (FLAME_ROWS + 2 - r)) / (FLAME_ROWS + 2)) : 0;
-    for (let c = 0; c < rows[r].length; c++) {
-      const ch = rows[r][c];
-      if (ch === '.') continue;
-      mc.fillStyle = PAL[ch];
-      mc.fillRect(pad + c + dx, r, 1, 1);
+  mc.clearRect(0, 0, MG_W, MG_H);
+  const fr = Math.floor(t * 14);
+  for (let y = 0; y < MG_H; y++) {
+    const Y = y + 0.5;
+    const up = Math.max(0, M_CY - Y);
+    for (let x = 0; x < MG_W; x++) {
+      const X = x + 0.5;
+      // 위로 갈수록 좌우로 너울거리고, 날아오는 반대쪽으로 쏠림
+      const xw = X + Math.sin(Y * 0.55 - t * 11 + m.seed) * Math.min(2.6, up * 0.17) + lean * up;
+      const dx = xw - M_CX, ax = Math.abs(dx);
+      // 불길 전체 모양: 바위를 둥글게 감싼 뒤 위로 갈수록 좁아지는 불꽃 모양 (옆으로 일자로 퍼지지 않게)
+      if (ax > M_R + 2.4 - Math.max(0, up - 3) * 0.3) continue;
+      // 이 줄의 불길 시작점: 바위 위는 바위 윗면, 바위 바깥은 바깥으로 갈수록 높아지는 둥근 어깨
+      const rim = M_R + 0.7;
+      const top = ax <= rim ? M_CY - 1 - Math.sqrt(rim * rim - dx * dx) : M_CY - 1 - (ax - rim) * 2.4;
+      const d = top - Y;                                                       // 시작점에서 떨어진 높이
+      if (d < -0.6) continue;
+      let L = 3.6 + (M_R - ax) * 0.5;                                          // 바위를 감싸는 기본 불길
+      for (const g of m.tongues) L += g.len * Math.exp(-(((xw - g.x0) / g.w) ** 2)) * (0.65 + 0.35 * Math.sin(t * g.sp + g.ph));
+      const heat = 1 - d / L + (fireHash(x, y, fr + m.seed * 10) - 0.5) * 0.12;
+      const col = FIRE_COLS.find(([h]) => heat > h);
+      if (!col) continue;
+      mc.fillStyle = PAL[col[1]];
+      mc.fillRect(x, y, 1, 1);
     }
   }
+  drawSprite(mc, 'meteorRock', M_CX - 7, M_CY - 6.5, 1);
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(meteorCanvas, Math.round(cx - (pad + 7) * sc), Math.round(cy - ROCK_CY * sc), Math.round(gw * sc), Math.round(rows.length * sc));
+  ctx.drawImage(meteorCanvas, Math.round(m.x - M_CX * sc), Math.round(m.y - M_CY * sc), Math.round(MG_W * sc), Math.round(MG_H * sc));
 }
 
 // 기울여 그릴 때: 회전 대신 줄마다 몇 칸씩 밀어서 도트가 깨지지 않게 함 (lean: -1 ~ 1, 위쪽일수록 더 밀림)
@@ -574,7 +564,7 @@ export function createDodge(canvas, { onScore, onGameOver }) {
     x = clamp(x, 8, W - 8);
     // spin: 지금 각도, vr: 빙글빙글 도는 빠르기(방향은 무작위)
     const vr = rand(3, 6) * (Math.random() < 0.5 ? -1 : 1);
-    s.meteors.push({ x, y, vx, vy, size, r: size * 3, spin: rand(0, Math.PI * 2), vr, ph: Math.floor(rand(0, 2)) }); // 예고 없이 바로 떨어짐
+    s.meteors.push({ x, y, vx, vy, size, r: size * 3, spin: rand(0, Math.PI * 2), vr, seed: rand(0, 6), tongues: makeTongues() }); // 예고 없이 바로 떨어짐
   }
 
   function startFever() {
@@ -706,7 +696,8 @@ export function createDodge(canvas, { onScore, onGameOver }) {
       m.y += m.vy * dt;
       m.spin += dt * m.vr; // 떨어지면서 빙글빙글
       if (m.smashed) { m.vy += 300 * dt; continue; }
-      if (Math.random() < 0.6) s.fx.push({ type: 'spark', x: m.x + rand(-3, 3), y: m.y - 20 * meteorScale(m) + rand(-2, 2), vx: -m.vx * 0.3, vy: -m.vy * 0.15, g: 0, t: 0.3, color: Math.random() < 0.5 ? PAL.Y : PAL.O });
+      // 불티: 불길 둘레에서 톡톡 튀어 뒤로 흩날림
+      if (Math.random() < 0.3) { const k = meteorScale(m); s.fx.push({ type: 'spark', x: m.x + rand(-8, 8) * k, y: m.y - rand(10, 28) * k, vx: rand(-25, 25) - m.vx * 0.3, vy: -m.vy * 0.25 - rand(0, 25), g: 0, t: rand(0.2, 0.45), color: [PAL.r, PAL.X, PAL.H, PAL.Z][Math.floor(rand(0, 4))] }); }
       if (s.state !== 'play') continue;
       if (hits(m)) {
         if (s.fever > 0) { smash(m); continue; }
@@ -908,10 +899,8 @@ export function createDodge(canvas, { onScore, onGameOver }) {
       drawSpriteRotated(ctx, 'meteorRock', m.x, m.y, sc, m.spin);
       return;
     }
-    // 불꽃 꼬리는 날아오는 방향 반대로 기울어짐 (오른쪽으로 오면 꼬리는 왼쪽 위로)
-    const shift = clamp(Math.round((-m.vx / m.vy) * 14), -5, 5);
-    const frame = Math.floor(s.time * 12 + m.ph) % 2 ? 'meteor1' : 'meteor0';
-    drawMeteorSprite(ctx, frame, m.x, m.y, sc, shift);
+    // 불길은 날아오는 방향 반대로 쏠림 (오른쪽으로 오면 왼쪽 위로)
+    drawFireMeteor(ctx, m, s.time, sc, clamp(-m.vx / m.vy, -0.6, 0.6));
   }
 
   // 보호막 아이템: 빙글빙글 도는 노란 별 (반짝반짝)

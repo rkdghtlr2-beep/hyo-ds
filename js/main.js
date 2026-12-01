@@ -24,7 +24,7 @@ const GAMES = [
   { id: 'dodge', name: '별똥별 피하기', ready: true, isNew: true, create: createDodge,
     help: '하늘로 날아오르는 토끼!\n화면 왼쪽·오른쪽을 눌러\n떨어지는 별똥별을 피하세요\n\n위쪽에 떡이 깜빡이면 그 자리로 떡이 떨어져요\n떡 5개를 모으면 벌크업!\n근육 토끼가 별똥별을 쳐내요\n\n노란 별을 먹으면 보호막!\n별똥별을 한 번 막아 줘요' },
   // 붕어빵 타이쿤은 내림 (backup/bungeo 에 보관)
-  { id: 'sneak', name: '나는야 월급루팡', ready: true, isNew: true, create: createSneak,
+  { id: 'sneak', name: '나는야 월급루팡', ready: true, isNew: true, create: createSneak, res: 4, // 동료를 촘촘한 도트로 그리려고 화면을 4배 촘촘하게
     help: '등 뒤 팀장님 몰래 게임하기!\n게임하는 시간만큼 점수가 올라가요\n\n모니터 위 거울로 팀장님을 살피세요\n움찔하면 곧 의자를 돌려 내 화면을 봐요\n[Alt+Tab] 을 꾹 누르고 있으면 일하는 화면\n(화면 아무 곳이나 꾹 · Tab 키)\n팀장님이 쳐다보는 동안 손을 떼면 들켜요\n\n아슬아슬하게 바꾸면 피버 게이지 +1\n5칸이 차면 동료가 독침으로 팀장님을 재워요\n(피버 타임: 점수 2배!)\n\n들키면 인사평가 -1점\n5점을 다 잃으면 해고…' },
   { id: 'jump', name: '폴짝 점프', ready: false },
   { id: 'rhythm', name: '박자 맞추기', ready: false },
@@ -162,7 +162,9 @@ canvas.width = W; canvas.height = H;
 
 // 휴대폰 화면 크기에 맞춰 도트가 깨지지 않게 확대
 function fitCanvas() {
-  const cw = canvas.width, ch = canvas.height;
+  // res: 화면을 몇 배 촘촘하게 그리는지 (확대 배율은 원래 크기 기준으로 계산)
+  const r = +canvas.dataset.res || 1;
+  const cw = canvas.width / r, ch = canvas.height / r;
   // 큰 캔버스(예: 붕어빵 1080×1920)가 화면 칸을 먼저 늘리지 않게, 잴 때는 잠시 0으로
   canvas.style.width = canvas.style.height = '0px';
   let fit;
@@ -268,7 +270,9 @@ function openGame(g) {
   $('playTitle').textContent = g.name;
   $('playScore').textContent = '0';
   const [cw, ch] = g.size || [W, H];
-  canvas.width = cw; canvas.height = ch;
+  const res = g.res || 1;
+  canvas.dataset.res = res;
+  canvas.width = cw * res; canvas.height = ch * res;
   $('play').classList.toggle('with-pad', !!g.pad);
   $('padLegend').textContent = g.legend || '';
   resetPad();
