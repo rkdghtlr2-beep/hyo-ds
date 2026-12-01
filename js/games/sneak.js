@@ -692,7 +692,10 @@ export function createSneak(canvas, { onScore, onGameOver }) {
   const level = () => Math.min(1, s.time / 100); // 100초에 걸쳐 점점 어려워짐
 
   // ---------- 팀장님 ----------
-  function setBoss(st, dur, extra = {}) { Object.assign(s.boss, { st, t: 0, dur }, extra); }
+  // trick: 페이크를 준 뒤 안심한 틈에 진짜로 뒤돌아보는 중 (들키면 '내가 모를 것 같나!')
+  function setBoss(st, dur, extra = {}) { Object.assign(s.boss, { st, t: 0, dur, trick: false }, extra); }
+  // 페이크(고개 휙 · 의자 반쯤 돌리기) 뒤에 가끔 다시 홱 돌아봄. 단계가 오를수록 자주
+  const trickChance = () => 0.35 + level() * 0.25;
   function say(text, t = 1) { s.bubble = { text, t }; }
 
   function nextEvent() {
@@ -721,13 +724,17 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     if (b.st === 'look' && s.screen === 'game') return caught();
     if (b.t < b.dur) return;
     switch (b.st) {
-      case 'work': nextEvent(); break;
+      case 'work':
+        // 페이크 뒤 잠깐 일하는 척하다가 움찔 없이 홱 돌아봄
+        if (b.trick) setBoss('turn', clamp(0.24 - level() * 0.08, 0.16, 0.24), { trick: true });
+        else nextEvent();
+        break;
       case 'twitch':
         if (b.fake) setBoss('work', rand(1.2, 2.8) * (1 - level() * 0.4));
         else setBoss('turn', 0.12);
         break;
       case 'turn':
-        setBoss('look', rand(0.8, 1.6));
+        setBoss('look', rand(0.8, 1.6), { trick: b.trick });
         sfx.ready();
         // 뒤돌아보기 직전에 화면을 바꿨으면 아슬아슬 보너스
         if (s.holding && s.time - s.holdStart < 0.3) {
@@ -741,12 +748,18 @@ export function createSneak(canvas, { onScore, onGameOver }) {
           if (s.gauge >= GAUGE_MAX) startFever();
         }
         break;
-      case 'peek': setBoss('work', rand(1.2, 2.6) * (1 - level() * 0.4)); break;
-      case 'faketurn': setBoss('turnback', 0.2); say('아, 아니다', 0.8); break;
+      case 'peek':
+        if (Math.random() < trickChance()) setBoss('work', rand(0.4, 0.7), { trick: true });
+        else setBoss('work', rand(1.2, 2.6) * (1 - level() * 0.4));
+        break;
+      case 'faketurn': setBoss('turnback', 0.2, { trick: Math.random() < trickChance() }); say('아, 아니다', 0.8); break;
       case 'sleep': break; // 기절 중 (피버가 끝나면 깨어남)
       case 'look': setBoss('turnback', 0.15); break;
       case 'caught': setBoss('turnback', 0.15); if (s.lives <= 0) startEnding(); break;
-      case 'turnback': setBoss('work', rand(1.2, 3) * (1 - level() * 0.4)); break;
+      case 'turnback':
+        if (b.trick) setBoss('work', rand(0.4, 0.7), { trick: true }); // 돌아앉는 척하고 곧바로 다시
+        else setBoss('work', rand(1.2, 3) * (1 - level() * 0.4));
+        break;
     }
   }
 
@@ -773,6 +786,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
 
   // ---------- 들킴 ----------
   function caught() {
+    const tricked = s.boss.trick;
     setBoss('caught', 1.6);
     s.lives--;
     s.caughtN++;
@@ -780,7 +794,7 @@ export function createSneak(canvas, { onScore, onGameOver }) {
     s.starT = 0.8;
     s.shake = 0.4;
     s.sweat = 1.6;
-    say(['김사원! 지금 뭐 해?!', '근무 시간에 게임?!', '이게 일하는 거야?!'][Math.floor(rand(0, 3))], 1.6);
+    say(tricked ? '내가 모를 것 같나!' : ['김사원! 지금 뭐 해?!', '근무 시간에 게임?!', '이게 일하는 거야?!'][Math.floor(rand(0, 3))], 1.6);
     pop(W / 2, 54, '인사평가 -1', '#ff6b6b', true);
     sfx.ko();
     buzz([80, 40, 120]);

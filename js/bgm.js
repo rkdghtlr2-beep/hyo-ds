@@ -248,15 +248,15 @@ function startNow() {
   timer = setInterval(schedule, 25);
   schedule();
 }
-function stopNow() {
+function stopNow(fade = 0.15) {
   clearInterval(timer);
   timer = null;
   const ac = audio();
   if (out && ac) {
     const o = out;
     o.gain.setValueAtTime(o.gain.value, ac.currentTime);
-    o.gain.linearRampToValueAtTime(0, ac.currentTime + 0.15); // 툭 끊기지 않게 살짝 줄이며 끔
-    setTimeout(() => { try { o.disconnect(); } catch {} }, 400);
+    o.gain.linearRampToValueAtTime(0, ac.currentTime + fade); // 툭 끊기지 않게 줄이며 끔
+    setTimeout(() => { try { o.disconnect(); } catch {} }, fade * 1000 + 300);
   }
   out = null;
   playing = null;
@@ -267,6 +267,8 @@ export const bgm = {
   play(name) { want = name; startNow(); },
   // 잠깐 멈춤 (일시정지·다른 앱으로 넘어감). 다시 play 하면 처음부터
   stop() { stopNow(); },
+  // 게임 끝: 이미 예약된 음만 울리고 서서히 작아지며 끝남. 다시 play 할 때까지 조용히 (일시정지 풀림 등으로 다시 켜지지 않게)
+  fadeOut(sec = 1.2) { want = null; stopNow(sec); },
   // 화면을 처음 누른 뒤 등 소리를 켤 수 있게 됐을 때
   wake() { startNow(); },
   isOn: () => on,

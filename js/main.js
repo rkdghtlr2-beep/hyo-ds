@@ -341,7 +341,8 @@ async function renderMyRanks() {
     const sb = document.createElement('span');
     if (champ && typeof champ === 'object') {
       sb.className = 'champ';
-      sb.appendChild(makeTrophy('trophy'));
+      const lb = document.createElement('span'); lb.className = 'champ-lb'; lb.textContent = '1등';  // 트로피 대신 글자로 (트로피는 내가 1등일 때 오른쪽에만)
+      sb.appendChild(lb);
       const who = document.createElement('span'); who.className = 'champ-name'; who.textContent = champ.nick;
       const pt = document.createElement('span'); pt.className = 'champ-pt'; pt.textContent = fmt(g, champ.score);
       sb.append(who, pt);
@@ -593,7 +594,7 @@ function openGame(g) {
   fitCanvas();
 
   current?.stop();
-  current = g.create(canvas, {
+  current = withMusic(g, g.create(canvas, {
     onScore: (s) => { $('playScore').textContent = g.unit ? fmt(g, s) : s; },
     // meta.title: 게임이 정한 제목 (예: 격투의 '승리!', '패배'), meta.detail: 결과 창에 덧붙일 글
     // meta.rows: 결과 내역 표 [[항목, 값], ...]
@@ -602,7 +603,8 @@ function openGame(g) {
       const best = getBest(g.id);
       const isBest = s > best;
       if (isBest) setBest(g.id, s);
-      if (!meta.quiet) sfx.gameOver(meta.title === '승리!'); // 게임 끝 소리 (격투 승리만 밝게). quiet: 게임이 이미 끝 소리를 냄
+      bgm.fadeOut(); // 배경음은 서서히 줄어들고
+      if (!meta.quiet) sfx.gameOver(meta.title === '승리!'); // 게임 끝 소리로 마무리 (격투 승리만 밝게). quiet: 게임이 이미 끝 소리를 냄
       const at = addRecord(g.id, s);
       if (isBest) sendBest(g).catch(() => {}); // 최고 기록이면 함께 보는 순위에 올림
       showOverlay(meta.title || (isBest ? '최고 기록!' : '게임 끝'),
@@ -610,9 +612,16 @@ function openGame(g) {
         '다시 하기', () => current.start(),
         [{ label: '순위 보기', onClick: () => showRank(g, at), keep: true }, exitSub], meta.rows);
     },
-  });
+  }));
   const subs = g.pvp ? [{ label: '친구와 대전', onClick: () => openLobby(g) }] : [];
   showOverlay(g.name, g.help, g.pvp ? 'CPU와 대전' : '시작', () => current.start(), subs);
+}
+
+// 게임이 (다시) 시작될 때마다 그 게임 배경음을 처음부터 틂 (게임이 끝나면 배경음은 서서히 꺼져 있으므로)
+function withMusic(g, game) {
+  const start = game.start.bind(game);
+  game.start = (...a) => { bgm.play(g.id); return start(...a); };
+  return game;
 }
 
 // ---------- 일시정지 (모든 게임 공통) ----------
@@ -758,11 +767,12 @@ function startPvp(g, r, names) {
   resetPad();
   current?.stop();
   r.round = 1;
-  current = g.create(canvas, {
+  current = withMusic(g, g.create(canvas, {
     net: r, names,
     onScore: () => {},
     onGameOver: (_, meta) => {
       if (room !== r) return;
+      bgm.fadeOut();
       sfx.gameOver(meta.title === '승리!');
       showOverlay(meta.title, `${names[0]} vs ${names[1]}`, '다시 하기', () => {
         // 둘 다 '다시 하기'를 누르면 새 경기
@@ -770,7 +780,7 @@ function startPvp(g, r, names) {
         showOverlay('다시 하기', '상대를 기다리는 중…', '', () => {}, [exitSub]);
       }, [exitSub]);
     },
-  });
+  }));
 
   // 대전 끝내기 (상대가 나갔거나 오래 연결이 끊김)
   let lostTimer = null;

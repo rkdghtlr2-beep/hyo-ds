@@ -159,6 +159,7 @@ button.hero:active { transform: translateY(2px); }
 .my-rank .trophy { width: 18px; height: 18px; flex-shrink: 0; image-rendering: pixelated; filter: drop-shadow(0 0 3px rgba(255, 210, 60, .55)); }
 .my-rank .champ-name { color: #ffd23c; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .my-rank .champ-pt { color: var(--muted); font-size: 10px; white-space: nowrap; }
+.my-rank .champ-lb { color: var(--muted); font-size: 10px; white-space: nowrap; }
 .my-rank .champ-pt::before { content: '· '; }
 .my-rank .trophy.big { width: 30px; height: 30px; align-self: flex-end; animation: shine 1.6s ease-in-out infinite; }
 .my-rank.first { box-shadow: 0 -4px 0 0 #d99a1e, 0 4px 0 0 #d99a1e, -4px 0 0 0 #d99a1e, 4px 0 0 0 #d99a1e, inset 0 -4px 0 0 var(--panel-dark), inset 0 4px 0 0 #ffd23c; }
