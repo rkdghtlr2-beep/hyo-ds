@@ -5,7 +5,7 @@ import { createSneak } from './games/sneak.js';
 import { createPenguin } from './games/penguin.js';
 import { createDodge } from './games/dodge.js';
 import { initPad, resetPad } from './pad.js';
-import { createRoom, joinRoom, submitScore, loadRanking, loadBoard, loadAccount, loadMyPin, login, GM, isTestName } from './net.js';
+import { createRoom, joinRoom, submitScore, loadRanking, loadBoard, loadAccount, loadMyPin, loadMyBests, savePlays, loadOtherPlays, login, GM, isTestName } from './net.js';
 import { sfx, buzz, unlockSound, getSound, setSound, getVibe, setVibe, getSfxVol, setSfxVol } from './sfx.js';
 import { bgm } from './bgm.js';
 import { HEADLINE, UPDATES } from './updates.js';
@@ -48,6 +48,22 @@ const store = {
 const bestKey = () => (store.get('acct') ? `best:${store.get('acct')}` : 'best');
 const getBest = (id) => store.get(bestKey(), {})[id] || 0;
 const setBest = (id, v) => { const b = store.get(bestKey(), {}); b[id] = v; store.set(bestKey(), b); };
+// 인터넷에 저장된 내 최고 기록을 이 기기로 불러옴 (카톡 창·사파리·홈 화면 앱·다른 휴대폰 어디서 하든 이어지게)
+function pullBests() {
+  const acct = store.get('acct');
+  if (!acct || isTestName(acct)) return;
+  loadMyBests(acct, GAMES.filter((g) => g.ready).map((g) => g.id)).then((server) => {
+    if (store.get('acct') !== acct) return; // 그사이 다른 계정으로 바꿨으면 무시
+    const b = store.get(bestKey(), {});
+    let changed = false;
+    for (const k in server) if (server[k] > (b[k] || 0)) { b[k] = server[k]; changed = true; }
+    if (!changed) return;
+    store.set(bestKey(), b);
+    renderList();
+    const tab = document.querySelector('.tab.active')?.dataset.tab;
+    if (tab && tab !== 'home') showTab(tab);
+  }).catch(() => {});
+}
 
 // 순위 기록 (게임별 상위 10개)
 function addRecord(id, score) {
@@ -271,6 +287,8 @@ $('nickSave').onclick = async () => {
     toast(created ? '새 계정을 만들었어요' : `${nick}님, 다시 오셨네요`);
     // 이 기기의 최고 기록을 함께 보는 순위에 올림
     GAMES.filter((g) => g.ready).forEach((g) => sendBest(g).catch(() => {}));
+    pullBests();
+    syncPlays();
     renderList();
     // 순위·내 정보 화면을 보고 있었다면 새 계정으로 다시 그림
     const tab = document.querySelector('.tab.active')?.dataset.tab;
@@ -295,10 +313,36 @@ function showTab(name) {
 }
 document.querySelectorAll('.tab').forEach((b) => { b.onclick = () => showTab(b.dataset.tab); });
 
-// 판 수 (계정마다 따로, 이 기기에 기억)
+// 판 수 (계정마다 따로)
+// plays:{계정} 은 이 기기에서 한 판 수, otherPlays:{계정} 은 다른 기기(카톡 창·사파리·다른 휴대폰)에서 한 판 수
 const playsKey = () => (store.get('acct') ? `plays:${store.get('acct')}` : 'plays');
-const getPlays = () => store.get(playsKey(), {});
-function addPlay(id) { const p = getPlays(); p[id] = (p[id] || 0) + 1; store.set(playsKey(), p); }
+const otherKey = () => `otherPlays:${store.get('acct')}`;
+const myPlays = () => store.get(playsKey(), {});
+// 화면에 보여 줄 판 수 = 이 기기 + 다른 기기
+function getPlays() {
+  const p = { ...myPlays() };
+  if (store.get('acct')) for (const [k, n] of Object.entries(store.get(otherKey(), {}))) p[k] = (p[k] || 0) + n;
+  return p;
+}
+function addPlay(id) { const p = myPlays(); p[id] = (p[id] || 0) + 1; store.set(playsKey(), p); syncPlays(); }
+// 이 기기를 구분하는 번호 (판 수와 같은 곳에 저장되므로, 기록을 지우면 번호도 함께 새로 생김)
+function deviceId() {
+  let d = store.get('dev', null);
+  if (!d) { d = Date.now().toString(36) + Math.random().toString(36).slice(2, 8); store.set('dev', d); }
+  return d;
+}
+// 내 판 수를 인터넷에 올리고, 다른 기기 판 수를 받아 옴
+function syncPlays() {
+  const acct = store.get('acct');
+  if (!acct) return;
+  const dev = deviceId();
+  savePlays(acct, dev, myPlays()).catch(() => {});
+  loadOtherPlays(acct, dev).then((other) => {
+    if (store.get('acct') !== acct) return; // 그사이 다른 계정으로 바꿨으면 무시
+    store.set(otherKey(), other);
+    if (document.querySelector('.tab.active')?.dataset.tab === 'me') renderMe();
+  }).catch(() => {});
+}
 
 // 황금 트로피 (12x12 도트): 게임마다 1등 옆에 붙임
 const TROPHY = [
@@ -834,4 +878,6 @@ bgm.play('home'); // 화면을 처음 누르는 순간부터 메인 화면 배�
 drawHero();
 renderList();
 refreshNick();
+pullBests(); // 앱을 열 때마다 인터넷의 내 최고 기록과 맞춤
+syncPlays(); // 판 수도 다른 기기와 맞춤
 if (!store.get('acct')) askNick(); // 로그인 전이면 로그인 창부터

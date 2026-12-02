@@ -179,6 +179,42 @@ export async function submitScore(game, nick, score) {
   });
 }
 
+// 내 계정의 게임별 최고 기록 (다른 기기·브라우저에서 세운 기록을 이어받을 때). 결과: { 게임: 점수 }
+export async function loadMyBests(nick, games) {
+  await connect();
+  const { db, ref, get } = fb;
+  const out = {};
+  await Promise.all(games.map(async (g) => {
+    const v = (await get(ref(db, `rankings/${g}/${nick}`))).val();
+    if (v && v.score > 0) out[g] = v.score;
+  }));
+  return out;
+}
+
+// ---------- 판 수 ----------
+// plays/{이름}/{기기 번호} = { 게임: 판 수 } — 기기마다 자기 칸에 자기 판 수만 씀 (겹쳐 세지 않게)
+// 다른 기기 칸을 모두 더하면 계정 전체 판 수가 됨
+
+// 이 기기의 판 수를 내 칸에 저장
+export async function savePlays(nick, dev, plays) {
+  await connect();
+  const { db, ref, set } = fb;
+  await set(ref(db, `plays/${nick}/${dev}`), plays);
+}
+
+// 다른 기기에서 한 판 수를 게임별로 더해서 돌려줌. 결과: { 게임: 판 수 }
+export async function loadOtherPlays(nick, dev) {
+  await connect();
+  const { db, ref, get } = fb;
+  const all = (await get(ref(db, `plays/${nick}`))).val() || {};
+  const out = {};
+  for (const [d, p] of Object.entries(all)) {
+    if (d === dev || !p) continue;
+    for (const [g, n] of Object.entries(p)) out[g] = (out[g] || 0) + (Number(n) || 0);
+  }
+  return out;
+}
+
 // 게임 하나의 전체 순위 (순위 탭에서 내 등수 · 참가자 수 · 1등을 보여 줄 때)
 export async function loadBoard(game) {
   await connect();
