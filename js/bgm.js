@@ -97,6 +97,38 @@ const TRACKS = {
     drum: `k - h h ks - h - k - h h ks - h h | k - h h ks - h - k - h h ks - h h |
            k - h h ks - h - k - h h ks - h h | k - h h ks - h - ks - ks - ks s s s`,
   },
+  // 산타 선물 배달: 'We Wish You a Merry Christmas'(옛 캐롤, 저작권 없음), 3박자 왈츠 · G 장조 (한 마디 = 12칸)
+  //  G | C | A | D | B | Em | C-D | G (마지막 D 는 다음 바퀴 첫 음으로 이어짐)
+  santa: {
+    bpm: 150, leadType: 'triangle', leadVol: 0.15, bassVol: 0.15,
+    lead: `G5 . . . G5 . A5 . G5 . F#5 . | E5 . . . E5 . . . E5 . . . | A5 . . . A5 . B5 . A5 . G5 . | F#5 . . . D5 . . . D5 . . . |
+           B5 . . . B5 . C6 . B5 . A5 . | G5 . . . E5 . . . D5 . D5 . | E5 . . . A5 . . . F#5 . . . | G5 . . . . . . . D5 . . .`,
+    bass: `G2 - - - D3 - - - D3 - - - | C3 - - - G2 - - - G2 - - - | A2 - - - E3 - - - E3 - - - | D3 - - - A2 - - - A2 - - - |
+           B2 - - - F#3 - - - F#3 - - - | E2 - - - B2 - - - B2 - - - | C3 - - - D3 - - - D3 - - - | G2 - - - D3 - - - D3 - - -`,
+    drum: `k - - - h - - - h - - - | k - - - h - - - h - - - | k - - - h - - - h - - - | k - - - h - - - h - h -
+           k - - - h - - - h - - - | k - - - h - - - h - - - | k - - - h - - - h - - - | k - - - s - - - s - s s`,
+  },
+  // 산타 미니건 피버: '징글벨'(옛 캐롤, 저작권 없음) 후렴을 빠르고 신나게, G 장조 + 촘촘한 썰매 방울
+  santafever: {
+    bpm: 176, leadType: 'square', leadVol: 0.06, bassVol: 0.17, staccato: true,
+    stabType: 'square', stabVol: 0.022,
+    lead: `B5 . . . B5 . . . B5 . . . . . . . | B5 . . . B5 . . . B5 . . . . . . . |
+           B5 . . . D6 . . . G5 . . . . . A5 . | B5 . . . . . . . . . . . . . . . |
+           C6 . . . C6 . . . C6 . . . . . C6 . | C6 . . . B5 . . . B5 . . . B5 . B5 . |
+           B5 . . . A5 . . . A5 . . . B5 . . . | A5 . . . . . . . D6 . . . . . . .`,
+    bass: `G2 . . . D3 . . . G2 . . . D3 . . . | G2 . . . D3 . . . G2 . . . D3 . . . |
+           G2 . . . D3 . . . G2 . . . D3 . . . | G2 . . . D3 . . . G2 . . . D3 . . . |
+           C3 . . . G2 . . . C3 . . . G2 . . . | G2 . . . D3 . . . G2 . . . D3 . . . |
+           D3 . . . A2 . . . D3 . . . A2 . . . | D3 . . . A2 . . . D3 . . . F#2 . . .`,
+    stab: `- - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - | - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - |
+           - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - | - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - |
+           - - C5+E5+G5 - - - C5+E5+G5 - - - C5+E5+G5 - - - C5+E5+G5 - | - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - - - G4+B4+D5 - |
+           - - D5+F#5+A5 - - - D5+F#5+A5 - - - D5+F#5+A5 - - - D5+F#5+A5 - | - - D5+F#5+A5 - - - D5+F#5+A5 - - - D5+F#5+A5 - - - D5+F#5+A5 -`,
+    drum: `k h h h s h h h k h h h s h h h | k h h h s h h h k h h h s h h h |
+           k h h h s h h h k h h h s h h h | k h h h s h h h k h h h s h h h |
+           k h h h s h h h k h h h s h h h | k h h h s h h h k h h h s h h h |
+           k h h h s h h h k h h h s h h h | k h h h s h s h ks - ks - s s s s`,
+  },
   // 나는야 월급루팡: 살금살금 D 단조, 뚝뚝 끊어 치는 몰래 걸음
   sneak: {
     bpm: 104, leadType: 'square', leadVol: 0.06, bassVol: 0.18, staccato: true,

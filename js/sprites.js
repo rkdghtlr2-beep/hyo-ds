@@ -162,6 +162,26 @@ export const ICONS = {
     // 발밑 가운데 큰 불꽃 하나 (아래로 갈수록 좁아짐)
     px(ctx, PAL.O, 5, 14, 4, 1); px(ctx, PAL.Y, 6, 14, 2, 1); px(ctx, PAL.O, 6, 15, 2, 1);
   },
+  // 산타 선물 배달: 보름달 앞을 나는 빨간 썰매 + 떨어지는 선물
+  santa(ctx) {
+    px(ctx, '#0b1026', 0, 0, 16, 16);
+    px(ctx, '#fff6c4', 10, 1, 4, 4); px(ctx, '#fff6c4', 9, 2, 6, 2);
+    px(ctx, '#c7d4ff', 2, 2); px(ctx, '#c7d4ff', 6, 1); px(ctx, '#c7d4ff', 14, 8);
+    const art = [
+      '..KK...........',
+      '.KRRK....KBK.K.',
+      'KRRRWK....KBBK.',
+      'KWFFK.....KBBn.',
+      'KRRRKKKKKKBBK..',
+      'KRRRRRRK.KBBK..',
+      'KYYYYYYK.K..K..',
+      '.KKKKKKYY......',
+    ];
+    const ac = { K: PAL.K, R: '#d03838', W: PAL.W, F: '#f1c9a5', Y: '#ffcd75', B: '#a8743c', n: '#ff3a3a' };
+    art.forEach((r, y) => [...r].forEach((c, x) => c !== '.' && px(ctx, ac[c], 1 + x, 4 + y)));
+    // 떨어지는 선물
+    px(ctx, PAL.K, 4, 12, 5, 4); px(ctx, '#38b764', 5, 13, 3, 3); px(ctx, '#ffcd75', 6, 12, 1, 4);
+  },
   jump(ctx) {
     px(ctx, PAL.B, 0, 0, 16, 16);
     px(ctx, PAL.W, 9, 2, 5, 2); px(ctx, PAL.W, 10, 1, 3, 1);

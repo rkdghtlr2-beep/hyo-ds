@@ -4,6 +4,7 @@ import { createFighter } from './games/fighter.js';
 import { createSneak } from './games/sneak.js';
 import { createPenguin } from './games/penguin.js';
 import { createDodge } from './games/dodge.js';
+import { createSanta } from './games/santa.js';
 import { initPad, resetPad } from './pad.js';
 import { createRoom, joinRoom, submitScore, loadRanking, loadBoard, loadAccount, loadMyPin, loadMyBests, savePlays, loadOtherPlays, login, GM, isTestName } from './net.js';
 import { sfx, buzz, unlockSound, getSound, setSound, getVibe, setVibe, getSfxVol, setSfxVol } from './sfx.js';
@@ -29,6 +30,8 @@ const GAMES = [
   // 붕어빵 타이쿤은 내림 (backup/bungeo 에 보관)
   { id: 'sneak', name: '나는야 월급루팡', ready: true, isNew: true, create: createSneak, res: 4, // 동료를 촘촘한 도트로 그리려고 화면을 4배 촘촘하게
     help: '등 뒤 팀장님 몰래 게임하기!\n게임하는 시간만큼 점수가 올라가요\n\n모니터 위 거울로 팀장님을 살피세요\n움찔하면 곧 의자를 돌려 내 화면을 봐요\n[Alt+Tab] 을 꾹 누르고 있으면 일하는 화면\n(화면 아무 곳이나 꾹 · Tab 키)\n팀장님이 쳐다보는 동안 손을 떼면 들켜요\n\n아슬아슬하게 바꾸면 피버 게이지 +1\n5칸이 차면 동료가 독침으로 팀장님을 재워요\n(피버 타임: 점수 2배!)\n\n들키면 인사평가 -1점\n5점을 다 잃으면 해고…' },
+  { id: 'santa', name: '산타 선물 배달', ready: true, isNew: true, create: createSanta,
+    help: '루돌프 썰매를 타고 선물 배달!\n\n선물 줄 집 쪽을 꾹 누르면\n그쪽으로 점선 포물선이 생겨서\n길어졌다 짧아졌다 해요\n끝이 굴뚝에 닿을 때 손을 떼세요\n(끝이 노란색이면 퍼펙트!)\n\n너무 약하면 성층권 바람에 날아가고\n너무 세면 집이 펑! 날아가요\n그냥 지나쳐도 실패예요\n10번 실패하면 산타 자격 박탈…\n\n퍼펙트 5번이면 선글라스 끼고\n미니건으로 선물 연발! (누른 곳으로 발사)\n피버 때도 그냥 지나치면 실패!' },
   { id: 'jump', name: '폴짝 점프', ready: false },
   { id: 'rhythm', name: '박자 맞추기', ready: false },
   { id: 'number', name: '숫자 순서', ready: false },

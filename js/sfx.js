@@ -237,6 +237,45 @@ export const sfx = {
     [784, 659, 523, 392].forEach((f, i) => tone('square', f, f * 0.98, 0.12, 0.06, 0.15 + i * 0.12));
     tone('square', 370, 330, 0.45, 0.05, 0.15 + 4 * 0.12);     // 마지막에 축 늘어지는 음
   },
+  // 산타: 선물이 너무 세서 집이 펑! (묵직한 폭발)
+  explode() {
+    noise(0.6, 0.9, 500);
+    noise(0.25, 0.5, 2500);
+    tone('square', 110, 30, 0.45, 0.14);
+    tone('triangle', 70, 30, 0.5, 0.2);
+  },
+  // 산타: 미니건 예열 — 모터가 '위이이잉~' 올라가고, 총열 돌아가는 '드르르르륵' 소리가 점점 촘촘해짐 (1초)
+  spinUp() {
+    if (!ac || !soundOn) return;
+    const t = ac.currentTime, len = 1.0;
+    // 전기 모터 윙윙 (톱니파 두 개를 살짝 어긋나게 겹쳐 떨리는 느낌)
+    for (const [type, mul, v] of [['sawtooth', 1, 0.06], ['square', 1.5, 0.025]]) {
+      const o = ac.createOscillator(), lp = ac.createBiquadFilter(), g = ac.createGain();
+      o.type = type;
+      o.frequency.setValueAtTime(45 * mul, t); o.frequency.exponentialRampToValueAtTime(380 * mul, t + len);
+      lp.type = 'lowpass'; lp.frequency.setValueAtTime(220, t); lp.frequency.exponentialRampToValueAtTime(1800, t + len);
+      g.gain.setValueAtTime(0.001, t);
+      g.gain.exponentialRampToValueAtTime(v, t + 0.4);
+      g.gain.setValueAtTime(v, t + len);
+      g.gain.exponentialRampToValueAtTime(0.001, t + len + 0.35);
+      o.connect(lp).connect(g).connect(sfxOut);
+      o.start(t); o.stop(t + len + 0.4);
+    }
+    // 총열이 한 바퀴 돌 때마다 '딸깍' — 처음엔 느리게, 점점 빨라져 드르르르륵
+    let at = 0.05;
+    for (let i = 0; at < len; i++) {
+      const k = at / len;
+      tone('square', 140 + k * 260, 90 + k * 160, 0.018, 0.05 + k * 0.03, at);
+      noise(0.015, 0.25 + k * 0.2, 1200 + k * 1800, at);
+      at += 0.13 * (1 - k) ** 1.6 + 0.018;
+    }
+  },
+  // 산타: 미니건 한 발 — 낮고 무겁게 '드' (빠르게 이어지면 드드드)
+  gun() {
+    noise(0.05, 0.45, 420);                     // 낮게 깔리는 '드'
+    tone('square', 95, 48, 0.05, 0.09);         // 묵직한 반동
+    tone('triangle', 62, 40, 0.06, 0.14);       // 바닥이 울리는 저음
+  },
   // 단계 바뀜 알림
   level() {
     tone('square', 880, 880, 0.06, 0.05);
