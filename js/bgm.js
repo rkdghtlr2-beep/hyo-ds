@@ -97,7 +97,7 @@ const TRACKS = {
     drum: `k - h h ks - h - k - h h ks - h h | k - h h ks - h - k - h h ks - h h |
            k - h h ks - h - k - h h ks - h h | k - h h ks - h - ks - ks - ks s s s`,
   },
-  // 산타 선물 배달: 'We Wish You a Merry Christmas'(옛 캐롤, 저작권 없음), 3박자 왈츠 · G 장조 (한 마디 = 12칸)
+  // 쿠팡산타: 'We Wish You a Merry Christmas'(옛 캐롤, 저작권 없음), 3박자 왈츠 · G 장조 (한 마디 = 12칸)
   //  G | C | A | D | B | Em | C-D | G (마지막 D 는 다음 바퀴 첫 음으로 이어짐)
   santa: {
     bpm: 150, leadType: 'triangle', leadVol: 0.15, bassVol: 0.15,
