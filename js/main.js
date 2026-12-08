@@ -5,6 +5,7 @@ import { createSneak } from './games/sneak.js';
 import { createPenguin } from './games/penguin.js';
 import { createDodge } from './games/dodge.js';
 import { createSanta } from './games/santa.js';
+import { createRace } from './games/race.js';
 import { initPad, resetPad } from './pad.js';
 import { createRoom, joinRoom, submitScore, loadRanking, loadBoard, loadAccount, loadMyPin, loadMyBests, savePlays, loadOtherPlays, login, GM, isTestName } from './net.js';
 import { sfx, buzz, unlockSound, getSound, setSound, getVibe, setVibe, getSfxVol, setSfxVol } from './sfx.js';
@@ -32,6 +33,9 @@ const GAMES = [
     help: '등 뒤 팀장님 몰래 게임하기!\n게임하는 시간만큼 점수가 올라가요\n\n모니터 위 거울로 팀장님을 살피세요\n움찔하면 곧 의자를 돌려 내 화면을 봐요\n[Alt+Tab] 을 꾹 누르고 있으면 일하는 화면\n(화면 아무 곳이나 꾹 · Tab 키)\n팀장님이 쳐다보는 동안 손을 떼면 들켜요\n\n아슬아슬하게 바꾸면 피버 게이지 +1\n5칸이 차면 동료가 독침으로 팀장님을 재워요\n(피버 타임: 점수 2배!)\n\n들키면 인사평가 -1점\n5점을 다 잃으면 해고…' },
   { id: 'santa', name: '쿠팡산타', ready: true, isNew: true, create: createSanta,
     help: '루돌프 썰매를 타고 선물 배달!\n\n선물 줄 집 쪽을 꾹 누르면\n그쪽으로 점선 포물선이 생겨서\n길어졌다 짧아졌다 해요\n끝이 굴뚝에 닿을 때 손을 떼세요\n(끝이 노란색이면 퍼펙트!)\n\n너무 약하면 성층권 바람에 날아가고\n너무 세면 집이 펑! 날아가요\n그냥 지나쳐도 실패예요\n10번 실패하면 산타 자격 박탈…\n\n퍼펙트 5번이면 선글라스 끼고\n미니건으로 선물 연발! (누른 곳으로 발사)\n피버 때도 그냥 지나치면 실패!' },
+  // landscape: 가로 화면으로 돌려서 하는 게임 (세로로 들고 있으면 화면을 통째로 돌려 보여 줌)
+  { id: 'race', name: '도트 카트', ready: true, isNew: true, create: createRace, size: [320, 180], landscape: true,
+    help: 'CPU 5명과 3바퀴 레이스!\n휴대폰을 가로로 돌려 주세요\n\n왼손 ◀ ▶ 방향 · 앞으로는 저절로 달려요\n오른손 드리프트 · 부스터 · 아이템\n\n방향키를 누른 채 드리프트를 누르면\n옆으로 미끄러지며 부스터 게이지가 차요\n게이지가 가득 차면 부스터 1개 (최대 2개)\n드리프트가 끝나는 순간 한 번 더 누르면 순간 부스터!\n\n? 상자를 지나면 아이템을 얻어요' },
   { id: 'jump', name: '폴짝 점프', ready: false },
   { id: 'rhythm', name: '박자 맞추기', ready: false },
   { id: 'number', name: '숫자 순서', ready: false },
@@ -636,6 +640,7 @@ function openGame(g) {
   canvas.dataset.res = res;
   canvas.width = cw * res; canvas.height = ch * res;
   $('play').classList.toggle('with-pad', !!g.pad);
+  document.body.classList.toggle('landscape', !!g.landscape);
   $('padLegend').textContent = g.legend || '';
   resetPad();
   fitCanvas();
@@ -727,6 +732,7 @@ $('backBtn').onclick = () => {
   current = null;
   $('overlay').classList.add('hidden');
   $('play').classList.remove('active');
+  document.body.classList.remove('landscape');
   $('home').classList.add('active');
   renderList();
 };

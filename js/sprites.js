@@ -182,6 +182,28 @@ export const ICONS = {
     // 떨어지는 선물
     px(ctx, PAL.K, 4, 12, 5, 4); px(ctx, '#38b764', 5, 13, 3, 3); px(ctx, '#ffcd75', 6, 12, 1, 4);
   },
+  // 도트 카트: 체크무늬 깃발 아래 도로를 달리는 빨간 카트 (뒷모습)
+  race(ctx) {
+    px(ctx, '#3b8fe0', 0, 0, 16, 7);
+    px(ctx, '#2f7a3f', 0, 6, 16, 2);
+    px(ctx, '#47944a', 0, 8, 16, 8);
+    // 원근으로 좁아지는 도로
+    for (let y = 8; y < 16; y++) { const w = 4 + (y - 8) * 1.5; px(ctx, '#5d6070', Math.round(8 - w / 2), y, Math.round(w), 1); }
+    // 체크무늬 깃발
+    px(ctx, PAL.K, 1, 1, 1, 6);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) px(ctx, (i + j) % 2 ? PAL.K : PAL.W, 2 + i, 1 + j, 1, 1);
+    const kart = [
+      '...KKKK...',
+      '..KNNNNK..',
+      '..KNNNNK..',
+      'KKKKKKKKKK',
+      'KTKRRRRKTK',
+      'KTKRYYRKTK',
+      '.K.KKKK.K.',
+    ];
+    const pal = { K: PAL.K, N: '#8a5a3c', R: '#d03838', Y: PAL.Y, T: '#2b2d3a' };
+    kart.forEach((r, y) => [...r].forEach((c, x) => c !== '.' && px(ctx, pal[c], 3 + x, 8 + y)));
+  },
   jump(ctx) {
     px(ctx, PAL.B, 0, 0, 16, 16);
     px(ctx, PAL.W, 9, 2, 5, 2); px(ctx, PAL.W, 10, 1, 3, 1);

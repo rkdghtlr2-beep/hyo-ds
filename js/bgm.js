@@ -129,6 +129,16 @@ const TRACKS = {
            k h h h s h h h k h h h s h h h | k h h h s h h h k h h h s h h h |
            k h h h s h h h k h h h s h h h | k h h h s h s h ks - ks - s s s s`,
   },
+  // 도트 카트: 신나게 달리는 E 단조 록 (Em - G/B - C - D - B)
+  race: {
+    bpm: 160, leadType: 'square', leadVol: 0.06, bassVol: 0.17,
+    lead: `E5 . G5 . B5 . E6 . D6 . B5 . G5 . A5 . | B5 . . . A5 . G5 . F#5 . G5 . A5 . . . |
+           C6 . B5 . A5 . G5 . A5 . B5 . C6 . D6 . | B5 . . . . . G5 . F#5 . . . - . . .`,
+    bass: `E2 - E3 - E2 - E3 - E2 - E3 - E2 - E3 - | G2 - G3 - G2 - G3 - B2 - B3 - B2 - B3 - |
+           C3 - C4 - C3 - C4 - D3 - D4 - D3 - D4 - | B2 - B3 - B2 - B3 - B2 - B3 - D#3 - F#3 -`,
+    drum: `k - h - s - h - k - k - s - h - | k - h - s - h - k - k - s - h - |
+           k - h - s - h - k - k - s - h - | k - h - s - h - k - s - s s s s`,
+  },
   // 나는야 월급루팡: 살금살금 D 단조, 뚝뚝 끊어 치는 몰래 걸음
   sneak: {
     bpm: 104, leadType: 'square', leadVol: 0.06, bassVol: 0.18, staccato: true,
