@@ -2,7 +2,7 @@
 //  - 왼손 ◀ ▶ 로 방향 조절, 앞으로는 저절로 달림
 //  - 오른손: 드리프트 · 부스터 · 아이템
 //  - 드리프트: 방향키를 누른 채 드리프트 버튼 → 카트 꼬리가 빠지며 옆으로 미끄러지고 도로에 타이어 자국이 남음
-//    미끄러지는 만큼 부스터 게이지가 차고, 가득 차면 부스터 1개 (2개까지). 드리프트가 끝나는 순간 다시 누르면 순간 부스터
+//    미끄러지는 만큼 부스터 게이지가 차고, 가득 차면 부스터 1개 (2개까지). 0.7초 넘게 드리프트하고 손을 떼면 순간 부스터가 저절로 나감
 //  - 길 위 ? 상자를 지나면 아이템: 믹스커피(부스터) · 빙판(뒤에 깔기) · 선물 폭탄(앞 카트 쫓아가기) · 근육 떡(무적 + 빨라짐)
 //  - 바닥은 위에서 내려다본 트랙 그림을 원근으로 눕혀서 그림 (화면 한 줄마다 그 거리의 땅을 옮겨 그림)
 //  - 캐릭터 6명은 성능이 모두 같음 (나중에 밸런스 조정 예정)
@@ -20,10 +20,11 @@ const ROAD = 60;          // 도로 폭
 const LAPS = 3;
 const VMAX = 120;         // 최고 속도 (땅 칸/초)
 const ACC = 48;           // 가속
-const TURN = 2.0;         // 보통 회전 속도 (라디안/초)
-const DRIFT_TURN = 2.6;   // 드리프트 중 카트 머리가 도는 속도
-const MAX_SLIP = 1.0;     // 드리프트 때 카트 머리와 실제 나아가는 방향이 벌어질 수 있는 최대 각도 (약 57도)
-const GAUGE_RATE = 0.42;  // 드리프트로 부스터 게이지가 차는 빠르기
+const TURN = 1.0;         // 내 카트 보통 회전 속도 (라디안/초)
+const CPU_TURN = 2.4;     // CPU 카트 보통 회전 속도 (코스를 따라 돌 수 있게 그대로 둠)
+const DRIFT_TURN = 2.4;   // 드리프트 중 카트 머리가 도는 속도
+const MAX_SLIP = 0.55;    // 드리프트 때 카트 머리와 실제 나아가는 방향이 벌어질 수 있는 최대 각도 (약 30도)
+const GAUGE_RATE = 0.95;  // 드리프트로 부스터 게이지가 차는 빠르기
 const BOOST_SEC = 1.3;    // 부스터 1개 시간
 const MAX_BOOSTERS = 2;   // 모아 둘 수 있는 부스터 수
 const SKID = 0xff50413f;  // 타이어 자국 색 (#3f4150, 바닥 그림 숫자 형식)
@@ -439,8 +440,8 @@ export function createRace(canvas, { onGameOver }) {
       ch, isPlayer, skill, mul: 1,
       x: p.x + p.nx * col * 13, y: p.y + p.ny * col * 13, z: 0, a: p.a, mv: p.a, v: 0,
       idx: i0, prog: i0 - N, lapDone: -1, lapStart: 0, best: Infinity, finished: false, finishT: 0,
-      // st: 부드럽게 따라가는 방향키 값, gauge: 부스터 게이지(0~1), boosters: 모아 둔 부스터, ibT: 순간 부스터를 쓸 수 있는 남은 시간
-      st: 0, gauge: 0, boosters: 0, ibT: 0, skid: null,
+      // st: 부드럽게 따라가는 방향키 값, gauge: 부스터 게이지(0~1), boosters: 모아 둔 부스터
+      st: 0, gauge: 0, boosters: 0, skid: null,
       drift: null, prevDrift: false, hopT: 0, boostT: 0, bulkT: 0, spinT: 0,
       item: null, rollT: 0, itemWait: 0, lane: rand(-14, 14), laneT: rand(1, 3), backT: 0, offT: 0,
     };
@@ -637,23 +638,13 @@ export function createRace(canvas, { onGameOver }) {
     if (k.v < top) k.v = Math.min(top, k.v + (k.boostT > 0 ? 220 : ACC) * dt);
     else k.v = Math.max(top, k.v - (k.spinT > 0 ? 160 : road ? 60 : 170) * dt);
 
-    // 드리프트 시작: 방향키를 누른 채 드리프트 버튼 → 꼬리를 툭 털며 옆으로 미끄러지기 시작
-    // 드리프트가 끝나는 순간(카트가 똑바로 선 직후) 드리프트 버튼을 짧게 누르면 순간 부스터
+    // 드리프트 시작: 방향키를 누른 채 드리프트 버튼 → 점프 없이 뒷바퀴가 스르륵 빠지며 미끄러지기 시작
+    // 드리프트를 0.7초 넘게 하고 손을 떼서 카트가 똑바로 서면 순간 부스터가 저절로 나감
     const pressed = inp.drift && !k.prevDrift;
     k.prevDrift = inp.drift;
-    if (k.ibT > 0) k.ibT -= dt;
-    if (pressed && k.spinT <= 0) {
-      if (Math.abs(inp.steer) > 0 && k.v > 40) {
-        k.drift = { dir: Math.sign(inp.steer), t: 0, sT: 0 };
-        k.a += k.drift.dir * 0.2;
-        k.hopT = 0.16;
-        k.ibT = 0;
-        if (k.isPlayer) sfx.kartSkid();
-      } else if (k.ibT > 0) {
-        k.ibT = 0;
-        boost(k, 0.55);
-        if (k.isPlayer) banner('순간 부스터!', '#41a6f6', 0.8);
-      }
+    if (pressed && k.spinT <= 0 && Math.abs(inp.steer) > 0 && k.v > 40) {
+      k.drift = { dir: Math.sign(inp.steer), t: 0, sT: 0 };
+      if (k.isPlayer) sfx.kartSkid();
     }
 
     if (k.drift) {
@@ -665,8 +656,9 @@ export function createRace(canvas, { onGameOver }) {
       let rot = counter ? -d.dir * 1.8 : d.dir * DRIFT_TURN * (same > 0 ? 0.5 + 0.5 * same : inp.drift ? 0.25 : 0) * (inp.drift ? 1.15 : 1);
       rot *= clamp(k.v / 45, 0, 1);
       k.a += rot * dt;
-      // 접지력이 약해서 실제로 나아가는 방향은 카트 머리를 천천히 따라감 → 옆으로 미끄러짐
-      const grip = counter ? 6 : inp.drift ? 2.2 : same > 0 ? 3 : 5;
+      // 접지력이 조금 약해져서 실제로 나아가는 방향이 카트 머리를 살짝 늦게 따라감 → 적당히 비스듬하게 미끄러짐
+      // (계속 누르면 약 30도, 버튼을 떼고 방향키만 누르면 약 20도, 다 놓으면 0.3초쯤에 걸쳐 똑바로 섬)
+      const grip = counter ? 9 : inp.drift ? 5.5 : same > 0 ? 6.5 : 8;
       k.mv += angDiff(k.a, k.mv) * Math.min(1, grip * dt);
       const sl = angDiff(k.a, k.mv);
       if (Math.abs(sl) > MAX_SLIP) k.a = k.mv + Math.sign(sl) * MAX_SLIP;
@@ -678,13 +670,16 @@ export function createRace(canvas, { onGameOver }) {
       if (k.isPlayer && (d.sT -= dt) <= 0) { d.sT = 0.28; sfx.kartSkid(); }
       // 끝: 방향키를 놓고 카트가 거의 똑바로 섰을 때 · 너무 느려졌을 때 · 부딪혀 돌 때
       if ((same === 0 && !inp.drift && Math.abs(sl) < 0.1) || k.v < 30 || k.spinT > 0) {
-        if (d.t > 0.35 && k.spinT <= 0 && k.v >= 30) k.ibT = 0.45;
+        if (d.t >= 0.7 && k.spinT <= 0 && k.v >= 30) {
+          boost(k, 0.55);
+          if (k.isPlayer) { banner('순간 부스터!', '#41a6f6', 0.8); buzz(25); }
+        }
         k.drift = null;
         k.skid = null;
       }
     } else {
       // 보통 운전 (컴퓨터는 드리프트를 안 하는 대신 조금 더 잘 돎)
-      const turn = k.isPlayer ? TURN : TURN * 1.2;
+      const turn = k.isPlayer ? TURN : CPU_TURN;
       k.a += steer * turn * clamp(k.v / 45, 0, 1) * dt;
       k.mv += angDiff(k.a, k.mv) * Math.min(1, 9 * dt);
     }
@@ -933,7 +928,7 @@ export function createRace(canvas, { onGameOver }) {
     const set = A.karts[k.ch][k.bulkT > 0 && Math.floor(s.t * 10) % 2 ? 'gold' : 'normal'];
     // 보는 각도에 따라 뒷모습 · 비스듬한 뒷모습 · 옆모습 · 앞모습
     const ar = Math.abs(rel);
-    const view = ar < 0.22 ? set.back : ar < 1.2 ? (rel > 0 ? set.qR : set.qL) : ar > 2.6 ? set.front : rel > 0 ? set.sideR : set.sideL;
+    const view = ar < 0.3 ? set.back : ar < 1.2 ? (rel > 0 ? set.qR : set.qL) : ar > 2.6 ? set.front : rel > 0 ? set.sideR : set.sideL;
     // 그림자
     const sw = 18 * ART * p.sc;
     ctx.fillStyle = 'rgba(0,0,0,.3)';
@@ -1034,8 +1029,6 @@ export function createRace(canvas, { onGameOver }) {
     ctx.fillRect(gx, gy, Math.round(gw * clamp(me.gauge, 0, 1)), 4);
     ctx.fillStyle = PAL.Y;
     ctx.fillRect(gx, gy, Math.round(gw * clamp(me.gauge, 0, 1)), 1);
-    // 순간 부스터 쓸 수 있는 순간
-    if (me.ibT > 0) text('지금 드리프트 버튼!', W / 2, H - 72, '#41a6f6', 10, 'center');
     // 오른쪽: 내 순위
     const r = me.rank || 6;
     text(String(r), W - 26, 30, r === 1 ? PAL.Y : r <= 3 ? PAL.W : '#c7ccd6', 26, 'right');
